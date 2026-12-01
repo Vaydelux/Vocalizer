@@ -1,0 +1,75 @@
+name: Private portfolio screenshot capture — Vocalizer renderer
+on:
+  push:
+    branches: [evidence/portfolio-capture-20261201]
+    paths: ['.github/workflows/portfolio-private-capture.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  capture:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      SOURCE_COMMIT: 'cc4bd6560adebac2b83488f76f3b3ecedf3792dc'
+      NEXT_TELEMETRY_DISABLED: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 'cc4bd6560adebac2b83488f76f3b3ecedf3792dc'
+          persist-credentials: false
+      - run: test "$(git rev-parse HEAD)" = 'cc4bd6560adebac2b83488f76f3b3ecedf3792dc'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Install isolated browser tooling
+        run: |
+          mkdir -p "$RUNNER_TEMP/capture-tools" "$RUNNER_TEMP/private-captures"
+          cd "$RUNNER_TEMP/capture-tools"
+          npm install --no-save --no-package-lock --ignore-scripts playwright@1.56.1
+          ./node_modules/.bin/playwright install --with-deps chromium
+      - uses: oven-sh/setup-bun@v2
+      - name: Build actual renderer without model weights or user files
+        run: |
+          bun install --frozen-lockfile --ignore-scripts
+          bun run electron:build-renderer
+      - name: Capture empty renderer on isolated loopback
+        run: |
+          set -euo pipefail
+          python3 -m http.server 5174 --bind 127.0.0.1 --directory out > "$RUNNER_TEMP/http.log" 2>&1 &
+          pid=$!
+          trap 'kill "$pid" 2>/dev/null || true' EXIT
+          for i in {1..30}; do curl -fsS http://127.0.0.1:5174/ >/dev/null && break; sleep 1; done
+          cat > "$RUNNER_TEMP/capture-tools/capture.cjs" <<'JS'
+          const {chromium}=require('playwright'),fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict'),crypto=require('node:crypto');
+          const origin='http://127.0.0.1:5174',output=path.join(process.env.RUNNER_TEMP,'private-captures');
+          async function capture(browser,width,height){
+            const context=await browser.newContext({viewport:{width,height},deviceScaleFactor:1,reducedMotion:'reduce',permissions:[],serviceWorkers:'block',acceptDownloads:false});
+            try{
+              await context.route('**/*',route=>{const r=route.request(),u=new URL(r.url());return ['GET','HEAD'].includes(r.method())&&(u.origin===origin||['data:','blob:'].includes(u.protocol))?route.continue():route.abort()});
+              await context.routeWebSocket('**/*',ws=>ws.close());
+              const page=await context.newPage();const errors=[];page.on('pageerror',e=>errors.push(e.name));
+              const res=await page.goto(origin+'/',{waitUntil:'load'});assert.equal(res.status(),200);
+              await page.waitForFunction(()=>document.body.innerText.trim().length>60);
+              assert.match(await page.locator('body').innerText(),/vocal|audio|studio|waveform/i);
+              await page.evaluate(()=>document.fonts.ready);
+              await page.waitForTimeout(1000);
+              const body=await page.locator('body').innerText();
+              assert.doesNotMatch(body,/something went wrong|application error|authentication required|enter your password/i);
+              assert.equal(await page.locator('input[type=password]').count(),0);
+              assert.equal(errors.length,0);
+              const name='vocalizer-'+width+'.png',bytes=await page.screenshot({animations:'disabled',timeout:15000});
+              fs.writeFileSync(path.join(output,name),bytes,{flag:'wx'});
+              return {file:name,width,height,sha256:crypto.createHash('sha256').update(bytes).digest('hex'),scope:'browser rendering of static desktop renderer; not native Electron execution',ownerApproval:false};
+            }finally{await context.close()}
+          }
+          (async()=>{const browser=await chromium.launch({headless:true});try{const sizes=[[1440,900],[1280,800]];const results=await Promise.all(sizes.map(([w,h])=>capture(browser,w,h)));fs.writeFileSync(path.join(output,'receipt.json'),JSON.stringify({source:process.env.SOURCE_COMMIT,results},null,2)+'\n');}finally{await browser.close()}})().catch(e=>{console.error(e.name);process.exitCode=1});
+          JS
+          node "$RUNNER_TEMP/capture-tools/capture.cjs"
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: vocalizer-private-portfolio-review
+          path: ${{ runner.temp }}/private-captures/
+          if-no-files-found: error
+          retention-days: 7
