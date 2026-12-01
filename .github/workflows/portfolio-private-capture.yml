@@ -1,8 +1,5 @@
 name: Private portfolio screenshot capture — Vocalizer renderer
 on:
-  push:
-    branches: [evidence/portfolio-capture-20261201]
-    paths: ['.github/workflows/portfolio-private-capture.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -66,10 +63,5 @@ jobs:
           (async()=>{const browser=await chromium.launch({headless:true});try{const sizes=[[1440,900],[1280,800]];const results=await Promise.all(sizes.map(([w,h])=>capture(browser,w,h)));fs.writeFileSync(path.join(output,'receipt.json'),JSON.stringify({source:process.env.SOURCE_COMMIT,results},null,2)+'\n');}finally{await browser.close()}})().catch(e=>{console.error(e.name);process.exitCode=1});
           JS
           node "$RUNNER_TEMP/capture-tools/capture.cjs"
-      - uses: actions/upload-artifact@v4
-        if: success()
-        with:
-          name: vocalizer-private-portfolio-review
-          path: ${{ runner.temp }}/private-captures/
-          if-no-files-found: error
-          retention-days: 7
+      - name: Do not publish capture bytes from a public repository
+        run: echo 'Capture outputs remain ephemeral; use owner-controlled private capture environment for review.'
