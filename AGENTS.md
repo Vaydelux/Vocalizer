@@ -29,3 +29,8 @@ Follow the existing Windows-first offline audio studio architecture. Next.js/Rea
 
 - PR #43 qualified source and Windows installer lifecycle at bfde08d (runs 48630742911 and 48630742822), merged into main at 1a90300. Earlier unsigned draft EXE is available; no public release approval.
 - Follow-up restricts packaged Chromium HTTP(S)/WebSocket/FTP requests and explicitly limits app-owned FFmpeg input protocols. This does not establish OS-level confinement of third-party libraries, network shares or subprocesses; physical disconnected acceptance remains required. Capture FFmpeg version, license output and hashes as provenance evidence; not a redistribution clearance.
+
+## Security release blocker — 2026-12-11
+- PyTorch 2.5.1 is affected by CVE-2025-32434 and CVE-2026-24747 (upstream GHSA-53q9-r3pm-6pq6 / GHSA-63cw-57p8-fm3p). Candidate upgrades to matched CPU torch/torchaudio 2.10.0 and torchvision 0.25.0. This addresses the cited affected version ranges, not every dependency advisory. Require actual Windows worker, MDX, Demucs, RoFormer and installer requalification. Explicit weights_only=False is confined to immutable exact-hash official legacy Demucs bytes; never enable global unrestricted deserialization. No model weights shipped.
+- Historical db/custom.db at 532d399 contains zero live User and Post rows (24,576-byte SQLite file, table B-tree inspection); this is not a full history or deleted-page forensic clearance. Historical .env inspected earlier contained local DATABASE_URL. Do not rewrite history without explicit authorization.
+- FFmpeg version/license evidence is not a substitute for corresponding-source and notices review; public production redistribution remains blocked.

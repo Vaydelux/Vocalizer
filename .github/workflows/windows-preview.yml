@@ -101,7 +101,7 @@ jobs:
           # Validate the native CPU stack before freezing it into an EXE.
           python -m pip check
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          python -c "import torch, torchvision, torchaudio, demucs.pretrained, demucs.apply, demucs.audio, audio_separator.separator; assert torch.__version__.startswith('2.5.1'); assert torchaudio.__version__.startswith('2.5.1'); assert not torch.cuda.is_available(); print('CPU Torch + TorchAudio + Demucs imports verified')"
+          python -c "import torch, torchvision, torchaudio, demucs.pretrained, demucs.apply, demucs.audio, audio_separator.separator; assert torch.__version__.startswith('2.10.0'); assert torchaudio.__version__.startswith('2.10.0'); assert not torch.cuda.is_available(); print('CPU Torch + TorchAudio + Demucs imports verified')"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           python -m pip install pyinstaller pillow
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
@@ -251,6 +251,30 @@ jobs:
           python scripts/smoke-demucs.py --exe inference-dist/windows-x64/inference-worker.exe --model $model --ffmpeg resources/binaries/ffmpeg.exe --ffprobe resources/binaries/ffprobe.exe --metrics-output (Join-Path $env:RUNNER_TEMP "vocalizer-demucs-perf.json")
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           Remove-Item -LiteralPath $model -Force
+      - name: Verify packaged MDX-Net after runtime security upgrade
+        if: ${{ github.event_name == 'pull_request' || github.ref == 'refs/heads/main' }}
+        shell: pwsh
+        timeout-minutes: 15
+        run: |
+          $ErrorActionPreference = "Stop"
+          $model = Join-Path $env:RUNNER_TEMP "UVR-MDX-NET-Inst_HQ_5.onnx"
+          $inputFile = Join-Path $env:RUNNER_TEMP "vocalizer-mdx-security-input.wav"
+          $outDir = Join-Path $env:RUNNER_TEMP "vocalizer-mdx-security-output"
+          Invoke-WebRequest "https://github.com/TRvlvr/model_repo/releases/download/all_public_uvr_models/UVR-MDX-NET-Inst_HQ_5.onnx" -OutFile $model
+          if ((Get-FileHash $model -Algorithm SHA256).Hash.ToLowerInvariant() -ne "811cb24095d865763752310848b7ec86aeede0626cb05749ab35350e46897000") { throw "MDX checkpoint checksum mismatch" }
+          $env:LAS_FFMPEG_PATH = (Resolve-Path resources/binaries/ffmpeg.exe).Path
+          $env:LAS_FFPROBE_PATH = (Resolve-Path resources/binaries/ffprobe.exe).Path
+          $env:PATH = (Split-Path $env:LAS_FFMPEG_PATH -Parent) + ";" + $env:PATH
+          & $env:LAS_FFMPEG_PATH -hide_banner -loglevel error -nostdin -n -f lavfi -i "sine=frequency=440:duration=6" -ac 2 -c:a pcm_s16le $inputFile
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          try {
+            python scripts/verify-separation.py --input $inputFile --out $outDir --model-path $model --worker-exe inference-dist/windows-x64/inference-worker.exe --ffprobe-path $env:LAS_FFPROBE_PATH --segment 128
+            if ($LASTEXITCODE -ne 0) { throw "Packaged MDX regression failed" }
+          } finally {
+            Remove-Item -LiteralPath $model -Force -ErrorAction SilentlyContinue
+            Remove-Item -LiteralPath $inputFile -Force -ErrorAction SilentlyContinue
+            Remove-Item -LiteralPath $outDir -Recurse -Force -ErrorAction SilentlyContinue
+          }
       - name: Upload CPU and memory acceptance measurements
         if: ${{ (github.event_name == 'pull_request' || github.ref == 'refs/heads/main') && success() }}
         uses: actions/upload-artifact@v4

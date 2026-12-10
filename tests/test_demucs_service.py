@@ -7,7 +7,7 @@ import unittest
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "inference" / "worker"))
-from demucs_service import FOUR_STEMS, separate_demucs
+from demucs_service import FOUR_STEMS, separate_demucs, load_verified_demucs
 from errors import WorkerError
 from local_model import DEMUCS_FILENAME
 
@@ -69,10 +69,37 @@ class DemucsServiceTests(unittest.TestCase):
                                     list(FOUR_STEMS), "wav", "cpu", "low-memory", lambda *_: None)
             self.assertEqual(exc.exception.code, "inference-failed")
 
+    def test_legacy_deserialization_rejects_unapproved_bytes_before_import(self):
+        with tempfile.TemporaryDirectory() as folder:
+            checkpoint = Path(folder) / DEMUCS_FILENAME
+            checkpoint.write_bytes(b"unapproved checkpoint")
+            with self.assertRaises(WorkerError) as caught:
+                load_verified_demucs(checkpoint)
+            self.assertEqual(caught.exception.code, "model-corrupted")
+
+    def test_legacy_deserialization_uses_exact_approved_bytes(self):
+        from hashlib import sha256
+        from unittest.mock import Mock
+        fixture = b"unit test bytes only"
+        torch = types.ModuleType("torch")
+        torch.load = Mock(return_value={"test": True})
+        demucs = types.ModuleType("demucs")
+        states = types.ModuleType("demucs.states")
+        states.load_model = Mock(return_value=FakeModel())
+        with tempfile.TemporaryDirectory() as folder:
+            checkpoint = Path(folder) / DEMUCS_FILENAME
+            checkpoint.write_bytes(fixture)
+            with patch("demucs_service.DEMUCS_SHA256", sha256(fixture).hexdigest()), patch.dict(sys.modules, {"torch":torch,"demucs":demucs,"demucs.states":states}):
+                self.assertIsInstance(load_verified_demucs(checkpoint), FakeModel)
+            args, kwargs = torch.load.call_args
+            self.assertEqual(args[0].getvalue(), fixture)
+            self.assertEqual(kwargs, {"map_location":"cpu","weights_only":False})
+            states.load_model.assert_called_once_with({"test": True})
+
     def test_verified_checkpoint_and_bounded_renderer_contract(self):
         demucs = types.ModuleType("demucs")
-        pretrained = types.ModuleType("demucs.pretrained")
-        pretrained.get_model = local_model
+        states = types.ModuleType("demucs.states")
+        states.load_model = lambda package: FakeModel()
         with tempfile.TemporaryDirectory() as folder:
             input_file = Path(folder) / "input.wav"
             input_file.write_bytes(b"test fixture")
@@ -86,7 +113,8 @@ class DemucsServiceTests(unittest.TestCase):
                 target.write_bytes(b"actual-stem-placeholder")
                 result.append({"stem": stem, "path": str(target)})
             with (
-                patch.dict(sys.modules, {"demucs": demucs, "demucs.pretrained": pretrained}),
+                patch.dict(sys.modules, {"demucs": demucs, "demucs.states": states}),
+                patch("demucs_service.load_verified_demucs", side_effect=lambda path: local_model("955717e8", path.parent)),
                 patch("demucs_service.require_local_demucs_model", return_value=checkpoint),
                 patch("demucs_service.probe", return_value={
                     "streams": [{"codec_type": "audio"}],
