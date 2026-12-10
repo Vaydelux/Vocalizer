@@ -4,7 +4,7 @@ No torch.load/pickle, network access, checkpoint download or arbitrary Python
 config evaluation. Every output is actual model inference plus PCM/FFmpeg
 encoding; an incompatible checkpoint fails with a typed error, not fake stems.
 
-Preview limits: stereo/mono CPU, 30-second input, overlap-add windows, no GPU.
+CPU-only, bounded 15-minute inputs; disk-backed PCM and rolling overlap-add.
 """
 from __future__ import annotations
 
@@ -13,6 +13,8 @@ import math
 import os
 from pathlib import Path
 import subprocess
+import shutil
+from contextlib import ExitStack
 from tempfile import TemporaryDirectory
 
 from audio_encoding_options import stem_codec_args
@@ -21,7 +23,7 @@ from errors import WorkerError
 from roformer_model import RoformerProfile, read_roformer_profile
 from stem_export_levels import shared_pcm_export_gain
 
-MAX_INPUT_SECONDS = 30.0
+MAX_INPUT_SECONDS = 15 * 60.0
 MAX_INPUT_BYTES = 256 * 1024 * 1024
 # Known MSST training-only or inactive settings must never alter inference.
 IGNORABLE_DEFAULTS = {
@@ -115,32 +117,24 @@ def _run_ffmpeg(argv: list[str], timeout: int = 90) -> None:
         raise WorkerError("encoding-failed", f"FFmpeg failed: {completed.stderr[-350:]}")
 
 
-def _decode_source(input_path: str, profile: RoformerProfile, duration: float):
-    import numpy as np
+def _decode_source(input_path: str, profile: RoformerProfile, duration: float, raw_path: Path) -> int:
     executable = os.environ.get("LAS_FFMPEG_PATH", "ffmpeg")
-    args = [executable, "-hide_banner", "-loglevel", "error", "-nostdin",
-            "-i", input_path, "-map", "0:a:0",
-            # Bound output at the decoder, not after capture_output has already
-            # accumulated potentially unbounded media bytes in process memory.
-            "-t", str(MAX_INPUT_SECONDS + 0.1), "-vn",
-            "-ar", str(profile.sample_rate), "-ac", str(profile.channels),
-            "-f", "f32le", "-acodec", "pcm_f32le", "pipe:1"]
+    frame_bytes = profile.channels * 4
     max_frames = math.ceil(MAX_INPUT_SECONDS * profile.sample_rate)
-    try:
-        proc = subprocess.run(args, capture_output=True, timeout=90, check=False)
-    except (OSError, subprocess.TimeoutExpired) as exc:
-        raise WorkerError("inference-failed", f"Cannot decode input: {exc}") from exc
-    if proc.returncode != 0:
-        raise WorkerError("inference-failed", "FFmpeg cannot decode the selected audio.")
-    if len(proc.stdout) > max_frames * profile.channels * 4 + profile.channels * 4096:
-        raise WorkerError("out-of-memory", "Decoded audio exceeds the 30-second preview safety cap.")
-    decoded = np.frombuffer(proc.stdout, dtype="<f4")
-    if not decoded.size or decoded.size % profile.channels:
-        raise WorkerError("inference-failed", "FFmpeg produced an invalid PCM buffer.")
-    frames = decoded.size // profile.channels
+    # Decode directly to private disk scratch, never capture PCM in RAM.
+    args = [executable, "-hide_banner", "-loglevel", "error", "-nostdin", "-n",
+            "-i", input_path, "-map", "0:a:0", "-t", str(MAX_INPUT_SECONDS + 0.1),
+            "-vn", "-ar", str(profile.sample_rate), "-ac", str(profile.channels),
+            "-f", "f32le", "-acodec", "pcm_f32le",
+            "-fs", str((max_frames + profile.sample_rate) * frame_bytes), str(raw_path)]
+    _run_ffmpeg(args, timeout=240)
+    size = raw_path.stat().st_size
+    if not size or size % frame_bytes:
+        raise WorkerError("inference-failed", "FFmpeg produced invalid PCM.")
+    frames = size // frame_bytes
     if frames > max_frames or abs(frames / profile.sample_rate - duration) > 0.4:
-        raise WorkerError("inference-failed", "Source duration changed during decoding.")
-    return decoded.reshape(frames, profile.channels).T.copy()
+        raise WorkerError("inference-failed", "Source duration changed or exceeds the 15-minute cap.")
+    return frames
 
 
 def _model_outputs(model, mixture, profile: RoformerProfile):
@@ -183,48 +177,65 @@ def _model_outputs(model, mixture, profile: RoformerProfile):
     return {labels[name]: result[0, index] for index, name in enumerate(profile.instruments)}
 
 
-def _render_windows(model, source, profile: RoformerProfile, on_progress):
+def _render_windows(model, source, frames, profile: RoformerProfile, sinks, on_progress):
+    """Rolling overlap-add; memory scales with model window, not song duration.
+
+    Emit finalized frames before sliding to the next window. Each sink writes
+    float PCM to private scratch; peaks are accumulated during the same pass.
+    """
     import numpy as np
-    frames = source.shape[-1]
     chunk = profile.chunk_frames
     step = max(1, chunk // profile.overlap)
     starts = list(range(0, max(1, frames - chunk + 1), step))
     if not starts or starts[-1] + chunk < frames:
         starts.append(max(0, frames - chunk))
     starts = sorted(set(starts))
-    output = {stem: np.zeros_like(source, dtype=np.float32) for stem in profile.stems}
-    weight_sum = np.zeros(frames, dtype=np.float32)
-
+    accum = {stem: np.zeros((profile.channels, chunk), dtype=np.float32) for stem in profile.stems}
+    weights = np.zeros(chunk, dtype=np.float32)
+    peaks = {stem: 0.0 for stem in profile.stems}
+    written = 0
     for index, start in enumerate(starts):
         end = min(start + chunk, frames)
-        window = np.zeros((profile.channels, chunk), dtype=np.float32)
-        window[:, :end-start] = source[:, start:end]
-        predicted = _model_outputs(model, window, profile)
         length = end - start
+        window = np.zeros((profile.channels, chunk), dtype=np.float32)
+        source.seek(start * profile.channels * 4)
+        data = source.read(length * profile.channels * 4)
+        if len(data) != length * profile.channels * 4:
+            raise WorkerError("inference-failed", "Decoded source changed during inference.")
+        window[:, :length] = np.frombuffer(data, dtype="<f4").reshape(length, profile.channels).T
+        predicted = _model_outputs(model, window, profile)
         taper = np.ones(length, dtype=np.float32)
         if index > 0:
-            left_overlap = max(0, starts[index - 1] + chunk - start)
-            fade = min(length, left_overlap)
-            if fade > 0: taper[:fade] = np.linspace(1.0/max(2,fade), 1.0, fade)
-        if index < len(starts) - 1:
-            right_overlap = max(0, end - starts[index + 1])
-            fade = min(length, right_overlap)
-            if fade > 0:
-                ramp = np.linspace(1.0, 1.0/max(2,fade), fade)
-                taper[-fade:] = np.minimum(taper[-fade:], ramp)
+            fade = min(length, max(0, starts[index-1] + chunk - start))
+            if fade: taper[:fade] = np.linspace(1.0/max(2,fade), 1.0, fade)
+        if index < len(starts)-1:
+            fade = min(length, max(0, end - starts[index+1]))
+            if fade: taper[-fade:] = np.minimum(taper[-fade:], np.linspace(1.0, 1.0/max(2,fade), fade))
         for stem in profile.stems:
             audio = predicted[stem]
             if audio.shape != window.shape or not np.all(np.isfinite(audio)):
                 raise WorkerError("inference-failed", f"{stem} produced invalid model audio.")
-            output[stem][:, start:end] += audio[:, :length] * taper
-        weight_sum[start:end] += taper
-        on_progress(0.05 + 0.80 * (index + 1) / len(starts), f"RoFormer window {index+1}/{len(starts)}")
-
-    if np.any(weight_sum <= 0):
-        raise WorkerError("inference-failed", "RoFormer left uncovered audio samples.")
-    for audio in output.values():
-        audio /= weight_sum[None, :]
-    return output
+            accum[stem][:, :length] += audio[:, :length] * taper
+        weights[:length] += taper
+        emit = starts[index+1] - start if index+1 < len(starts) else length
+        if not 0 < emit <= length or np.any(weights[:emit] <= 0):
+            raise WorkerError("inference-failed", "RoFormer left uncovered audio samples.")
+        for stem, buffer in accum.items():
+            finalized = buffer[:, :emit] / weights[None, :emit]
+            if not np.all(np.isfinite(finalized)):
+                raise WorkerError("inference-failed", "Non-finite overlap-add output.")
+            peaks[stem] = max(peaks[stem], float(np.max(np.abs(finalized))))
+            sinks[stem].write(finalized.T)
+            # Copy overlapping slice explicitly; no alias-dependent assignment.
+            buffer[:, :chunk-emit] = buffer[:, emit:].copy()
+            buffer[:, chunk-emit:] = 0
+        weights[:chunk-emit] = weights[emit:].copy()
+        weights[chunk-emit:] = 0
+        written += emit
+        on_progress(0.05 + 0.80 * (index+1) / len(starts), f"RoFormer window {index+1}/{len(starts)}")
+    if written != frames:
+        raise WorkerError("inference-failed", "RoFormer emitted an incorrect sample count.")
+    return peaks
 
 
 def separate_roformer(
@@ -234,7 +245,7 @@ def separate_roformer(
     profile_name: str, on_progress, mp3_bitrate: int = 320,
 ) -> tuple[list[dict[str, str]], str, str, bool]:
     if device not in ("cpu", "auto"):
-        raise WorkerError("device-unsupported", "RoFormer preview supports local CPU only.")
+        raise WorkerError("device-unsupported", "RoFormer supports local CPU only.")
     if not config_path:
         raise WorkerError("model-not-found", "Select paired config.yaml for this safetensors checkpoint.")
     if model_id != "model.safetensors":
@@ -248,7 +259,7 @@ def separate_roformer(
     meta = probe(input_path)
     duration = float(meta.get("format", {}).get("duration") or "0")
     if not math.isfinite(duration) or not 0 < duration <= MAX_INPUT_SECONDS:
-        raise WorkerError("inference-failed", "Local CPU RoFormer preview currently supports audio up to 30 seconds.")
+        raise WorkerError("inference-failed", "Local CPU RoFormer supports audio up to 15 minutes in this build.")
     if profile_name not in ("low-memory", "balanced", "thorough"):
         raise WorkerError("inference-failed", "Unknown RoFormer processing profile.")
 
@@ -281,47 +292,48 @@ def separate_roformer(
         raise WorkerError("architecture-unsupported",
                           f"RoFormer checkpoint does not strictly match this installed architecture: {str(exc)[:300]}") from exc
 
-    audio = _decode_source(input_path, profile, duration)
-    on_progress(None, "Running local RoFormer CPU inference")
-    outputs = _render_windows(model, audio, profile, on_progress)
-    del model
-    # Independent per-stem peak normalization destroys the relative volume
-    # of the vocal and instrumental tracks. A *single* attenuation applied to
-    # the whole stem group keeps the mix balance intact and protects integer
-    # PCM/MP3/FLAC encoders from clipping. In-range stems remain unchanged.
-    shared_gain = shared_pcm_export_gain(
-        float(np.max(np.abs(outputs[stem]))) for stem in profile.stems
-    )
-    if shared_gain < 1.0:
-        on_progress(None, "Applying common peak safety gain to preserve stem balance")
     destination = Path(output_dir)
     destination.mkdir(parents=True, exist_ok=True)
     suffix = "wav" if output_format in ("wav", "wav24") else output_format
     paths = {stem: destination / f"roformer_({stem}).{suffix}" for stem in profile.stems}
     if any(path.exists() for path in paths.values()):
         raise WorkerError("encoding-failed", "RoFormer destination already contains a stem output.")
+    # Source PCM + float stems + worst-case encoded stems, with reserve.
+    pcm_bytes = math.ceil((duration + 1) * profile.sample_rate) * profile.channels * 4
+    required = pcm_bytes * (1 + 2 * len(profile.stems)) + 128 * 1024 * 1024
+    if shutil.disk_usage(destination).free < required:
+        raise WorkerError("encoding-failed", f"Insufficient scratch disk space; need about {math.ceil(required / 1048576)} MiB.")
     emitted: list[dict[str, str]] = []
-    with TemporaryDirectory(prefix="vocalizer-roformer-") as staging:
+    # Under main-owned per-job scratch: cancellation cleanup covers intermediate files.
+    with TemporaryDirectory(prefix="roformer-", dir=destination) as staging:
+        raw_path = Path(staging) / "source.f32"
+        frames = _decode_source(input_path, profile, duration, raw_path)
+        intermediates = {stem: Path(staging) / f"{index}.wav" for index, stem in enumerate(profile.stems)}
+        on_progress(None, "Running local RoFormer CPU inference")
+        with ExitStack() as stack:
+            raw = stack.enter_context(raw_path.open("rb"))
+            sinks = {stem: stack.enter_context(sf.SoundFile(str(file), mode="w",
+                samplerate=profile.sample_rate, channels=profile.channels,
+                format="WAV", subtype="FLOAT")) for stem, file in intermediates.items()}
+            peaks = _render_windows(model, raw, frames, profile, sinks, on_progress)
+        del model
+        raw_path.unlink()
+        shared_gain = shared_pcm_export_gain(peaks.values())
+        if shared_gain < 1.0:
+            on_progress(None, "Applying common peak safety gain to preserve stem balance")
         try:
             for index, stem in enumerate(profile.stems):
                 on_progress(0.85 + 0.14 * index / len(profile.stems), "Encoding and verifying RoFormer stems")
-                intermediate = Path(staging) / f"{index}.wav"
-                float_audio = outputs[stem]
-                # Do NOT normalize tracks individually; share the exact same
-                # gain across every output, so later mixer playback keeps the
-                # original model-estimated stem ratios.
-                encoded_audio = float_audio * shared_gain if shared_gain < 1.0 else float_audio
-                sf.write(str(intermediate), encoded_audio.T,
-                         profile.sample_rate, format="WAV", subtype="FLOAT")
-                argv = [
-                    os.environ.get("LAS_FFMPEG_PATH", "ffmpeg"), "-hide_banner",
-                    "-loglevel", "error", "-nostdin", "-n", "-i", str(intermediate),
-                    *stem_codec_args(output_format, mp3_bitrate), str(paths[stem]),
-                ]
-                _run_ffmpeg(argv, timeout=180)
-                verify_audio_file(str(paths[stem]), expected_duration=audio.shape[-1] / profile.sample_rate,
+                argv = [os.environ.get("LAS_FFMPEG_PATH", "ffmpeg"), "-hide_banner",
+                        "-loglevel", "error", "-nostdin", "-n", "-i", str(intermediates[stem])]
+                if shared_gain < 1.0:
+                    argv += ["-af", f"volume={shared_gain:.15g}:precision=double"]
+                argv += [*stem_codec_args(output_format, mp3_bitrate), str(paths[stem])]
+                _run_ffmpeg(argv, timeout=300)
+                verify_audio_file(str(paths[stem]), expected_duration=frames / profile.sample_rate,
                                   expected_sample_rate=profile.sample_rate, expected_channels=profile.channels)
                 emitted.append({"stem": stem, "path": str(paths[stem])})
+                intermediates[stem].unlink()
         except Exception:
             for path in paths.values():
                 try: path.unlink(missing_ok=True)

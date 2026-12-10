@@ -22,3 +22,5 @@ Follow the existing Windows-first offline audio studio architecture. Next.js/Rea
 - Desktop project saves use a main-owned dialog, bounded metadata, exclusive first-save publication, confirmed write completion, and atomic revision replacement only for a file saved in this session that still matches its recorded digest. Save As never overwrites an existing file. Browser downloads remain unverified. The permission policy is limited to trusted audio capture and sanitized clipboard writes; real microphone qualification remains required.
 
 - Quality PR #43: Electron permission handler now narrows the media-request type explicitly. Installer lifecycle smoke runs on PR and main, including actual installed runtime launch and uninstall. Neither these changes nor physical hardware acceptance is declared passed before evidence.
+
+- Follow-up full-song RoFormer candidate: disk-backed input and float outputs, rolling overlap-add, scratch disk preflight, 15-minute/256 MiB limit, shared peak gain and >30-second packaged regression. Preserve CPU-only/strict model matching and current PR qualification; do not claim real checkpoint quality before testing.

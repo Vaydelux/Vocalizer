@@ -87,7 +87,7 @@ def main():
         }), encoding="utf-8")
         input_file = root / "test.wav"
         run([args.ffmpeg, "-hide_banner", "-loglevel", "error", "-nostdin", "-n",
-             "-f", "lavfi", "-i", "sine=frequency=440:sample_rate=8000:duration=1.4",
+             "-f", "lavfi", "-i", "sine=frequency=440:sample_rate=8000:duration=31.4",
              "-ac", "2", "-c:a", "pcm_s16le", str(input_file)])
         output_dir = root / "out"
         output_dir.mkdir()
@@ -113,7 +113,16 @@ def main():
             file_path = Path(item["path"])
             if not file_path.is_file() or file_path.stat().st_size < 1000:
                 raise AssertionError(f"Missing or empty RoFormer output: {item}")
-        print("Packaged CPU MSST MelBand RoFormer (MLP expansion=2) verified.")
+        import soundfile as sf
+        import numpy as np
+        source, rate = sf.read(str(input_file), always_2d=True, dtype="float32")
+        assert rate == 8000 and source.shape[0] > 30 * rate
+        outputs = [sf.read(item["path"], always_2d=True, dtype="float32")[0] for item in result["stems"]]
+        assert all(audio.shape == source.shape and np.isfinite(audio).all() for audio in outputs)
+        reconstructed = outputs[0] + outputs[1]
+        gain = float(np.sum(reconstructed * source) / np.sum(source * source))
+        assert 0 < gain <= 1.001 and np.max(np.abs(reconstructed - source * gain)) < 0.001
+        print("Packaged CPU MSST MelBand RoFormer >30-second overlap-add and shared-gain reconstruction verified.")
 
         # MSST BS retains a singleton stem dimension for one-target inference
         # (b,1,channels,frames), unlike MelBand. Exercise the complete worker
@@ -145,6 +154,11 @@ def main():
             "training": {"instruments": ["vocals", "other"], "target_instrument": "vocals"},
             "inference": {"num_overlap": 2},
         }), encoding="utf-8")
+        # Keep the second architecture check short to avoid duplicated long tests.
+        input_file = root / "short.wav"
+        run([args.ffmpeg, "-hide_banner", "-loglevel", "error", "-nostdin", "-n",
+             "-f", "lavfi", "-i", "sine=frequency=440:sample_rate=8000:duration=1.4",
+             "-ac", "2", "-c:a", "pcm_s16le", str(input_file)])
         bs_out = root / "bs-out"
         bs_out.mkdir()
         bs_job = root / "bs-job.json"

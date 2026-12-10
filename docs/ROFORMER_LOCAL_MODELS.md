@@ -29,7 +29,7 @@ local/
 
 ## Use with the Windows debug build
 
-1. Import a **short, legally usable track (30 seconds maximum)** in Home.
+1. Import a **legally usable track (15 minutes maximum, 256 MiB maximum)** in Home.
 2. Open **Stem Splitter**. The default model choice is local Mel-Band RoFormer
    vocals. Choose BS-RoFormer Vocals or a matching 4-Stem preset instead as
    appropriate for the actual model.
@@ -58,8 +58,7 @@ local/
   **strict** PyTorch state-dict matching. Serialized Python/pickle checkpoints,
   unknown YAML Python tags, auto-downloads and silent partial parameter loading
   are prohibited.
-- RoFormer CPU preview limits inputs to 30 seconds and 256 MiB while memory
-  behavior is measured. Large checkpoints may still exceed available RAM.
+- The bounded full-song candidate supports up to 15 minutes and 256 MiB. Rolling overlap-add uses model-window-sized buffers; decoded PCM and float stems are staged on disk. Large checkpoints may still exceed available RAM. Packaged and physical qualification remain necessary.
 - Vocalizer bundles an MIT-licensed MSST-compatible inference architecture
   alongside `BS-RoFormer==1.4.0`. Converted MSST models use the matching
   original topology, including `mlp_expansion_factor: 2` where specified.
@@ -78,8 +77,7 @@ local/
   decoded audio files. These *synthetic* checks do **not** prove that your
   actual checkpoints have compatible tensor names/shapes or good music
   separation quality. Test those files locally before a public release.
-- FFmpeg decoding is capped before buffers are collected, limiting the
-  preview to 30 seconds. This is not yet a full-song streaming release.
+- FFmpeg decoding writes bounded PCM into private job scratch, not a whole-song RAM buffer. Disk space is checked before processing; the shared peak-safety gain is applied during final encoding.
 - RoFormer now preserves **relative loudness across all generated stems**:
   tracks already within the PCM peak ceiling are not changed. If any stem's
   samples exceed the integer-audio output ceiling, every stem gets the same
