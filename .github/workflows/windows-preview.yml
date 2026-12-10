@@ -105,6 +105,21 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           python -m pip install pyinstaller pillow
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Record resolved dependency and license inventory
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force reports/release-inventory | Out-Null
+          python scripts/collect-release-inventory.py --output reports/release-inventory/dependencies.json
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Copy-Item bun.lock reports/release-inventory/bun.lock
+          Copy-Item inference/requirements/cpu.txt reports/release-inventory/cpu-requirements.txt
+      - name: Upload resolved dependency inventory
+        uses: actions/upload-artifact@v4
+        with:
+          name: vocalizer-dependency-inventory-${{ github.sha }}
+          path: reports/release-inventory/
+          if-no-files-found: error
+          retention-days: 30
       - name: Package isolated Windows worker
         shell: pwsh
         run: |

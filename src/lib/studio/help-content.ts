@@ -159,7 +159,7 @@ export const HELP_ENTRIES: HelpEntry[] = [
       {label:"Start separation",description:"Runs genuine local inference when the worker and selected checksum-approved model are available."},
       {label:"Vocals / Instrumental preview",description:"Listen and seek each validated result. Some vocal bleed and artifacts are possible."},
       {label:"Show in folder",description:"Opens Explorer at the verified result. Retain the saved files: job history is not a project archive."},
-    ],caution:"Only MDX-Net CPU two-stem inference is in scope. Demucs/RoFormer and GPU modes are not enabled. No claims of studio-grade quality are supported without listening and reference tests."
+    ],caution:"MDX-Net two-stem, HTDemucs four-stem and compatible local RoFormer CPU models are available. GPU modes are not enabled. Real checkpoint compatibility and separation quality require listening and reference tests."
   },
   {
     id:"splitter",title:"Multi-stem Splitter",availability:"Not implemented",summary:"Shows future stem layouts only. Four- or six-stem inference is NOT executable.",
