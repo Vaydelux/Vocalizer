@@ -12,7 +12,7 @@
 
 appId: io.vaydelux.vocalizer
 productName: Vocalizer
-copyright: Copyright (c) Local Audio Studio
+copyright: Copyright (c) Vocalizer contributors
 directories:
   output: release
   buildResources: electron/build
@@ -49,6 +49,10 @@ nsis:
   perMachine: false
   allowToChangeInstallationDirectory: true
   deleteAppDataOnUninstall: false
+  createDesktopShortcut: false
+  createStartMenuShortcut: true
+  shortcutName: Vocalizer
+  uninstallDisplayName: Vocalizer
   artifactName: ${productName}-${version}-${arch}-setup.${ext}
 # Code signing is a documented blocker (no cert in this environment).
 # Configure CSC_LINK / CSC_KEY_PASSWORD on a Windows build host before release.

@@ -13,3 +13,8 @@ Follow the existing Windows-first offline audio studio architecture. Next.js/Rea
 - Baseline main cc4bd656: source CI and Windows debug packaging passed Nov 12; installer and HTDemucs steps skipped on that run.
 - Candidate changes: stage setup and debug ZIP from main; propagate the producer build date; qualify HTDemucs on main; clear closed Electron window reference; reconcile outdated model notes. Verification of the new commit is pending.
 - Remaining: clean-machine installer/GUI/microphone/real-song offline acceptance; actual user RoFormer compatibility and quality; model redistribution and FFmpeg/runtime notices/provenance; history exposure review; signing or explicitly accepted unsigned prerelease. No public release approval yet.
+
+## Product quality rules
+- Use original unified waveform branding, semantic light/dark tokens, restrained surfaces, real action labels, keyboard focus and responsive layouts. Keep high-density audio controls usable; no decorative animation on waveform/mixer surfaces.
+- No claims of enterprise certification or guaranteed saves without evidence. Confirm destructive project replacement; preserve source media; surface actual errors and success through mounted notifications.
+- Keep library rendering bounded and every workflow discoverable; verify desktop keyboard, scaling, real audio and installation on clean Windows before release.

@@ -469,7 +469,7 @@ export async function saveProjectFile(): Promise<void> {
 
   triggerBrowserDownload(json, fileName, "application/json");
   useProject.getState().markSaved();
-  toast.success("Project saved successfully", { description: fileName });
+  toast.info("Project export requested", { description: `Check your Downloads or save dialog for ${fileName}.` });
 }
 
 export async function loadProjectFromFile(file: File): Promise<void> {
@@ -479,6 +479,7 @@ export async function loadProjectFromFile(file: File): Promise<void> {
     }
     const raw = await file.text();
     const project = parseProjectJson(raw);
+    if (!confirmProjectReplacement()) return;
     await hydrateProject(project);
     toast.info("Project restored", { description: `${project.tracks.length} track(s) restored as metadata; use Relink Audio to enable playback and processing.` });
   } catch (err) {
@@ -488,7 +489,12 @@ export async function loadProjectFromFile(file: File): Promise<void> {
   }
 }
 
+function confirmProjectReplacement(): boolean {
+  return !useProject.getState().isDirty || typeof window === "undefined" || window.confirm("Replace this project and discard unsaved changes? Cancel to save your current project first.");
+}
+
 export function newProject(): void {
+  if (!confirmProjectReplacement()) return;
   useTracks.getState().clearAll();
   useMixer.setState(emptyProjectMixer());
   useAnalysis.setState({ bpmByTrack: {}, keyByTrack: {}, manualKeyByTrack: {} });

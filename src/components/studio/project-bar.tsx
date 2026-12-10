@@ -78,6 +78,13 @@ export function ProjectBar() {
     };
   }, []);
 
+  // Track membership changes are project edits; metadata probe updates are not.
+  useEffect(() => useTracks.subscribe((state, previous) => {
+    if (state.tracks.length !== previous.tracks.length || state.tracks.some((track, i) => track.id !== previous.tracks[i]?.id)) {
+      useProject.getState().markDirty();
+    }
+  }), []);
+
   // Global Ctrl+K / Cmd+K and Ctrl+S / Cmd+S listeners
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -108,7 +115,7 @@ export function ProjectBar() {
   const handleOpenFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (file) {
-      void loadProjectFromFile(file);
+      void loadProjectFromFile(file).catch(() => { /* reported by loadProjectFromFile */ });
       e.target.value = "";
     }
   };
@@ -172,7 +179,7 @@ export function ProjectBar() {
   };
 
   return (
-    <div className="flex h-12 w-full shrink-0 items-center justify-between border-b border-border bg-card/50 px-3 text-sm">
+    <div className="flex w-full shrink-0 flex-wrap items-center justify-between gap-x-2 gap-y-1 border-b border-border bg-card/80 px-3 py-2 text-sm">
       {/* Hidden file input for opening projects */}
       <input
         ref={fileInputRef}
@@ -192,10 +199,11 @@ export function ProjectBar() {
       />
 
       {/* Left: Project title & status */}
-      <div className="flex items-center gap-2 min-w-0">
+      <div className="flex min-w-0 flex-1 items-center gap-2">
         {isEditingTitle ? (
           <div className="flex items-center gap-1">
             <Input
+              aria-label="Project name"
               value={tempTitle}
               onChange={(e) => setTempTitle(e.target.value)}
               onBlur={commitTitle}
@@ -203,7 +211,7 @@ export function ProjectBar() {
               autoFocus
               className="h-7 w-44 text-xs font-semibold"
             />
-            <Button size="icon" variant="ghost" className="h-6 w-6" onClick={commitTitle}>
+            <Button size="icon" variant="ghost" className="h-8 w-8" aria-label="Confirm project name" onClick={commitTitle}>
               <Check className="h-3.5 w-3.5 text-primary" />
             </Button>
           </div>
@@ -238,12 +246,13 @@ export function ProjectBar() {
       </div>
 
       {/* Center: Command Palette Trigger */}
-      <div className="flex-1 max-w-sm px-2">
+      <div className="order-last w-full sm:order-none sm:w-auto sm:flex-1 sm:max-w-sm sm:px-2">
         <Button
           variant="outline"
           size="sm"
           onClick={() => setPaletteOpen(true)}
-          className="h-7 w-full justify-between bg-muted/40 px-2.5 text-xs text-muted-foreground font-normal hover:bg-muted/70"
+          aria-label="Search tools, tracks and commands"
+          className="h-9 w-full justify-between bg-muted/40 px-2.5 text-xs text-muted-foreground font-normal hover:bg-muted/70"
         >
           <span className="flex items-center gap-1.5 truncate">
             <Search className="h-3.5 w-3.5 opacity-70" />
@@ -251,18 +260,18 @@ export function ProjectBar() {
             <span className="sm:hidden">Search...</span>
           </span>
           <kbd className="pointer-events-none hidden sm:inline-flex h-4 select-none items-center gap-0.5 rounded border border-border bg-background px-1 font-mono text-[9px] font-medium text-muted-foreground">
-            ⌘K
+            Ctrl+K
           </kbd>
         </Button>
       </div>
 
       {/* Right: Project actions */}
-      <div className="flex items-center gap-1">
+      <div className="flex flex-wrap items-center justify-end gap-1">
         {missingTrackCount > 0 && (
           <Button
             size="sm"
             variant="outline"
-            className="h-7 gap-1 px-2 text-xs text-amber-600 dark:text-amber-400"
+            className="h-9 gap-1 px-2 text-xs text-amber-600 dark:text-amber-400"
             disabled={isRelinking}
             onClick={handleRelinkClick}
             title={`${missingTrackCount} original audio file(s) must be relinked before processing`}
@@ -274,8 +283,9 @@ export function ProjectBar() {
         <Button
           size="sm"
           variant="ghost"
-          className="h-7 gap-1 text-xs px-2"
+          className="h-9 gap-1 text-xs px-2"
           onClick={() => newProject()}
+          aria-label="New blank project"
           title="New blank project"
         >
           <PlusCircle className="h-3.5 w-3.5" />
@@ -285,8 +295,9 @@ export function ProjectBar() {
         <Button
           size="sm"
           variant="ghost"
-          className="h-7 gap-1 text-xs px-2"
+          className="h-9 gap-1 text-xs px-2"
           onClick={() => fileInputRef.current?.click()}
+          aria-label="Open project"
           title="Open project (.vocalizer)"
         >
           <FolderOpen className="h-3.5 w-3.5" />
@@ -296,7 +307,7 @@ export function ProjectBar() {
         <Button
           size="sm"
           variant="outline"
-          className="h-7 gap-1 text-xs px-2.5"
+          className="h-9 gap-1 text-xs px-2.5"
           onClick={() => void saveProjectFile()}
           title="Save project (.vocalizer)"
         >
@@ -307,9 +318,10 @@ export function ProjectBar() {
         <Button
           size="sm"
           variant="ghost"
-          className="h-7 gap-1 text-xs px-2 text-emerald-400 hover:text-emerald-300 hover:bg-emerald-500/10"
+          className="h-9 gap-1 text-xs px-2 text-emerald-400 hover:text-emerald-300 hover:bg-emerald-500/10"
           onClick={() => setComplianceOpen(true)}
-          title="Broadcast Loudness & Cryptographic Compliance Audit"
+          aria-label="Open loudness and integrity reports"
+          title="Loudness and integrity reports"
         >
           <ShieldCheck className="h-3.5 w-3.5" />
           <span className="hidden lg:inline">Compliance</span>

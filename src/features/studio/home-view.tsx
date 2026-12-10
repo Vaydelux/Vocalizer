@@ -44,6 +44,7 @@ export function HomeView() {
   const removeTrack = useTracks((s) => s.removeTrack);
   const retryTrack = useTracks((s) => s.retryTrack);
   const [query, setQuery] = useState("");
+  const [visibleLimit, setVisibleLimit] = useState(50);
   const jobs = useJobs((s) => s.jobs);
   const openTrackWith = useUi((s) => s.openTrackWith);
   const [support, setSupport] = useState<PlaybackSupport[]>([]);
@@ -85,10 +86,18 @@ export function HomeView() {
   return (
     <div>
       <PageHeader
-        title="Home"
-        description="Import audio, inspect real decoded metadata, and open tracks in the workspace tools. Files never leave this device."
+        title="Your audio workspace"
+        description="Import your audio, separate vocals and instruments, edit tracks, and export your work locally."
       />
 
+      <div className="mb-6 rounded-2xl border border-border bg-card p-4 sm:p-5">
+        <Dropzone />
+        <div className="mt-4 flex flex-wrap gap-2">
+          <Button variant="outline" onClick={() => useUi.getState().setView("remover")}>Remove vocals</Button>
+          <Button variant="outline" onClick={() => useUi.getState().setView("splitter")}>Separate stems</Button>
+          <Button variant="outline" onClick={() => useUi.getState().setView("mixer")}>Open mixer</Button>
+        </div>
+      </div>
       <div className="mb-6 grid grid-cols-2 gap-3 lg:grid-cols-4">
         {stats.map((s) => (
           <div key={s.label} className="rounded-xl border border-border bg-card p-4">
@@ -98,9 +107,6 @@ export function HomeView() {
         ))}
       </div>
 
-      <div className="mb-6">
-        <Dropzone />
-      </div>
 
       <section className="mb-6">
         <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
@@ -112,7 +118,7 @@ export function HomeView() {
             <div className="relative w-full max-w-xs">
               <Search className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
               <Input aria-label="Search imported tracks" placeholder="Search library…" className="pl-9"
-                value={query} onChange={(event) => setQuery(event.target.value)} />
+                value={query} onChange={(event) => { setQuery(event.target.value); setVisibleLimit(50); }} />
             </div>
           )}
         </div>
@@ -141,7 +147,7 @@ export function HomeView() {
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {visibleTracks.map((t) => (
+                {visibleTracks.slice(0, visibleLimit).map((t) => (
                   <TableRow key={t.id}>
                     <TableCell className="max-w-[280px]">
                       <p className="truncate font-medium" title={t.name}>{t.name}</p>
@@ -195,6 +201,10 @@ export function HomeView() {
                 ))}
               </TableBody>
             </Table>
+            <div className="sticky bottom-0 flex flex-wrap items-center justify-between gap-2 border-t border-border bg-card p-3">
+              <span className="text-xs text-muted-foreground" role="status">Showing {Math.min(visibleLimit, visibleTracks.length)} of {visibleTracks.length} tracks</span>
+              {visibleLimit < visibleTracks.length && <Button size="sm" variant="outline" onClick={() => setVisibleLimit((limit) => limit + 50)}>Load more</Button>}
+            </div>
           </div>
         )}
       </section>

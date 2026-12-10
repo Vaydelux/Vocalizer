@@ -6,7 +6,8 @@
  */
 
 import { useEffect, useState, useRef } from "react";
-import { Menu, AudioLines } from "lucide-react";
+import { Menu } from "lucide-react";
+import { Toaster as SonnerToaster } from "@/components/ui/sonner";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { ErrorBoundary } from "./error-boundary";
@@ -109,7 +110,9 @@ export function AppShell() {
   }, []);
 
   return (
-    <div className="flex h-dvh w-full min-w-0 overflow-hidden bg-background text-foreground">
+    <div className="studio-shell flex h-dvh w-full min-w-0 overflow-hidden bg-background text-foreground">
+      <SonnerToaster theme={theme} position="bottom-right" richColors closeButton />
+      <a href="#studio-main" className="sr-only focus:not-sr-only focus:absolute focus:z-50 focus:rounded-md focus:bg-background focus:p-3" onClick={(event) => { event.preventDefault(); mainRef.current?.focus(); }}>Skip to workspace</a>
       <aside className={cn(
         "hidden shrink-0 border-r border-border bg-card/40 transition-[width] duration-200 md:block",
         collapsed ? "w-14" : "w-60"
@@ -131,7 +134,8 @@ export function AppShell() {
             onClick={() => setMobileNavOpen(true)}>
             <Menu className="h-5 w-5" aria-hidden />
           </Button>
-          <AudioLines className="h-5 w-5 text-primary" aria-hidden />
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src="/logo.svg" alt="" width={28} height={28} />
           <span className="text-sm font-semibold">Vocalizer</span>
           <span className="ml-auto truncate text-xs text-muted-foreground" aria-label={`Current view: ${activeView}`}>
             {activeView.replaceAll("-", " ")}
@@ -141,7 +145,7 @@ export function AppShell() {
         <main id="studio-main" ref={mainRef} tabIndex={-1}
           className="studio-scroll min-h-0 flex-1 overflow-y-auto outline-none">
           <ErrorBoundary key={activeView}>
-            <div className="mx-auto w-full max-w-6xl px-3 py-5 sm:px-6 sm:py-6">
+            <div className={cn("mx-auto w-full px-4 py-6 sm:px-7 sm:py-8", activeView === "mixer" ? "max-w-[1600px]" : "max-w-7xl")}>
               <ActiveView />
             </div>
           </ErrorBoundary>

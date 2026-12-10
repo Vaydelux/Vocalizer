@@ -5,7 +5,7 @@
  * implemented view — there are no decorative placeholders.
  */
 
-import { AudioLines, BookOpen, Boxes, Combine, Cpu, House, KeySquare, ListChecks, Mic, MicOff, MicVocal, Music2, PanelLeftClose, PanelLeftOpen, Scissors, Settings, SlidersHorizontal, Split, ShieldCheck, Zap, type LucideIcon } from "lucide-react";
+import { BookOpen, Boxes, Combine, Cpu, House, KeySquare, ListChecks, Mic, MicOff, MicVocal, Music2, PanelLeftClose, PanelLeftOpen, Scissors, Settings, SlidersHorizontal, Split, ShieldCheck, Zap, type LucideIcon } from "lucide-react";
 import { HELP_BY_ID } from "@/lib/studio/help-content";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { Badge } from "@/components/ui/badge";
@@ -67,8 +67,9 @@ export function SidebarNav({ mobile = false, onNavigate }: { mobile?: boolean; o
       <nav aria-label="Application views" className="flex h-full flex-col">
         {/* Brand */}
         <div className={cn("flex h-14 shrink-0 items-center gap-2.5 border-b border-border px-3", collapsed && "justify-center px-2")}>
-          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-primary/15">
-            <AudioLines className="h-5 w-5 text-primary" aria-hidden />
+          <div className="flex h-9 w-9 shrink-0 items-center justify-center">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src="/logo.svg" alt="" width={36} height={36} />
           </div>
           {!collapsed && (
             <div className="min-w-0">
@@ -83,7 +84,7 @@ export function SidebarNav({ mobile = false, onNavigate }: { mobile?: boolean; o
           {GROUPS.map((group) => (
             <div key={group.title} className="mb-4 last:mb-0">
               {!collapsed && (
-                <p className="mb-1.5 px-2 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground/70">
+                <p className="mb-1.5 px-2 text-xs font-medium tracking-wide text-muted-foreground">
                   {group.title}
                 </p>
               )}
@@ -98,10 +99,10 @@ export function SidebarNav({ mobile = false, onNavigate }: { mobile?: boolean; o
                       aria-current={active ? "page" : undefined}
                       aria-label={collapsed ? item.label : undefined}
                       className={cn(
-                        "flex min-h-10 w-full items-center gap-2.5 rounded-lg px-2.5 text-left text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                        "relative flex min-h-10 w-full cursor-pointer items-center gap-2.5 rounded-lg px-2.5 text-left text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                         collapsed && "justify-center px-0",
                         active
-                          ? "bg-primary/15 font-medium text-foreground"
+                          ? "bg-primary/12 font-semibold text-foreground"
                           : "text-muted-foreground hover:bg-muted/60 hover:text-foreground"
                       )}
                     >
@@ -178,7 +179,7 @@ function ButtonGhostCollapse({ collapsed, onToggle }: { collapsed: boolean; onTo
       type="button"
       onClick={onToggle}
       aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
-      className="flex h-8 w-8 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-muted/60 hover:text-foreground"
+      className="flex h-9 w-9 cursor-pointer items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-muted/60 hover:text-foreground"
     >
       {collapsed ? <PanelLeftOpen className="h-4 w-4" aria-hidden /> : <PanelLeftClose className="h-4 w-4" aria-hidden />}
     </button>

@@ -52,10 +52,11 @@ export function ComplianceModal({ open, onOpenChange }: ComplianceModalProps) {
   const passRate = measuredCount > 0 ? Math.round((compliantCount / measuredCount) * 100) : null;
 
   const copyToClipboard = (text: string, label: string) => {
-    void navigator.clipboard.writeText(text);
-    setCopiedHash(text);
-    toast.success(`Copied ${label} SHA-256 to clipboard`);
-    setTimeout(() => setCopiedHash(null), 2000);
+    void navigator.clipboard.writeText(text).then(() => {
+      setCopiedHash(text);
+      toast.success(`Copied ${label} SHA-256 to clipboard`);
+      setTimeout(() => setCopiedHash(null), 2000);
+    }).catch(() => toast.error("Clipboard access failed", { description: "Select and copy the hash manually." }));
   };
 
   return (
