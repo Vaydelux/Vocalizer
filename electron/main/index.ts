@@ -95,6 +95,11 @@ function createWindow(): void {
     return { action: "deny" };
   });
 
+  const window = mainWindow;
+  window.on("closed", () => {
+    if (mainWindow === window) mainWindow = null;
+  });
+
   mainWindow.on("ready-to-show", () => {
     if (!smokeMode) mainWindow?.show();
     debugLog("Main window ready-to-show");
@@ -308,7 +313,7 @@ if (!app.requestSingleInstanceLock()) {
   app.quit();
 } else {
   app.on("second-instance", () => {
-    if (mainWindow) {
+    if (mainWindow && !mainWindow.isDestroyed()) {
       if (mainWindow.isMinimized()) mainWindow.restore();
       mainWindow.focus();
     }

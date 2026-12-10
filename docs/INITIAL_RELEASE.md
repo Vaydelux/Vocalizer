@@ -23,7 +23,7 @@ Read [Quick Help](QUICK_HELP.md) for setup, feature-by-feature instructions and 
 - The trained `UVR-MDX-NET-Inst_HQ_5.onnx` model is **not** bundled. Public availability does not establish redistribution rights.
 - Packaged Windows x64 startup and synthetic native FFmpeg trim/microphone-mix smoke tests have passed on previous CI commits. Full real-device GUI, microphone and model-backed inference are still unverified on clean Windows hardware.
 - The approved CPU MDX path rejects missing or checksum-mismatched local checkpoints before loading. No model is bundled; the installed-app real-model Windows acceptance remains open.
-- Both Electron main and Python verify the exact local MDX model file; arbitrary registered models and Demucs/RoFormer inference are not yet enabled.
+- Both Electron main and Python verify the exact local MDX and HTDemucs checkpoint. Local BS/Mel-Band RoFormer safetensors/config pairs are supported in a bounded CPU compatibility preview; real model compatibility and clean-machine acceptance remain open.
 - Review desktop IPC paths and file overwrite protections before publishing R6.
 - The repository had a tracked local `.env` file and `db/custom.db`; audit the history/data before public release. Removing a file now does not remove it from Git history.
 - Code signing, provenance notices, and Windows GUI/microphone tests remain open.
@@ -47,7 +47,7 @@ bun run electron:build-renderer
 bun run electron:compile
 ```
 
-For a Windows preview, run the **Windows Debug EXE** GitHub Actions workflow. It bundles the CPU worker and FFmpeg/FFprobe into an **unsigned portable ZIP** by default. An optional unsigned NSIS setup is generated only when requested. This is **not** a release publication and **does not include AI model weights**. A job failure is a release blocker; do not bypass it with continue-on-error.
+For a Windows preview, run the **Windows release candidate (debug + setup)** GitHub Actions workflow. It bundles the CPU worker and FFmpeg/FFprobe into an **unsigned portable ZIP** by default. Main-branch pushes and manual draft-release runs also build an unsigned NSIS setup from the smoke-tested unpacked application. Manual debug-only runs can opt out. This is **not** a release publication and **does not include AI model weights**. A job failure is a release blocker; do not bypass it with continue-on-error.
 
 ## Release policy
 

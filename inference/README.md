@@ -2,7 +2,7 @@
 
 Real, local CPU separation: [python-audio-separator](https://github.com/nomadkaraoke/python-audio-separator)
 for MDX-Net, and the official [Demucs](https://github.com/facebookresearch/demucs) API
-for hash-verified HTDemucs v4 four-stem support. RoFormer is not yet integrated.
+for hash-verified HTDemucs v4 four-stem support. Local BS-RoFormer and Mel-Band RoFormer safetensors/config pairs are supported in a bounded CPU compatibility preview; see ../docs/ROFORMER_LOCAL_MODELS.md.
 No cloud inference, no automatic checkpoint downloads and no fabricated stems.
 
 ## Status

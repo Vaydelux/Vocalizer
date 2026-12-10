@@ -4,7 +4,7 @@ This build is a **portable-folder / unpacked Electron application**. It does not
 
 ## Download the GitHub Actions artifact
 
-1. Open [Windows Debug EXE](https://github.com/Vaydelux/Vocalizer/actions/workflows/windows-preview.yml).
+1. Open [Windows release candidate](https://github.com/Vaydelux/Vocalizer/actions/workflows/windows-preview.yml).
 2. Select a successful run on `main` (or the development PR branch while the PR is open).
 3. Download the date-named **Vocalizer-YYYY-MM-DD-Windows-x64-Debug** artifact. The downloaded GitHub artifact contains **Vocalizer-YYYY-MM-DD-Windows-x64-Debug.zip**; extract that inner ZIP as well.
 4. Extract its entire ZIP to an ordinary writable folder on Windows x64.
@@ -44,4 +44,4 @@ Every successful Windows workflow prepares a file with a stable UTC date naming 
 - `Vocalizer-YYYY-MM-DD-Windows-x64-Debug.zip` — portable/unpacked debug app, no installation.
 - `Vocalizer-YYYY-MM-DD-Windows-x64-Setup.exe` — optional unsigned NSIS installer, created only when the workflow's **include_installer** input is enabled.
 
-From **Actions → Windows Debug EXE (no installer) → Run workflow**, choose **create_draft_release** only if you want GitHub to stage these files in a **draft pre-release**. A draft is intentionally not publicly released; verify binary provenance, model/FFmpeg licensing obligations, GUI operation and offline limitations before publishing it.
+From **Actions → Windows release candidate (debug + setup) → Run workflow**, choose **create_draft_release** only if you want GitHub to stage these files in a **draft pre-release**. A draft is intentionally not publicly released; verify binary provenance, model/FFmpeg licensing obligations, GUI operation and offline limitations before publishing it.

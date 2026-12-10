@@ -1,4 +1,4 @@
-name: Windows Debug EXE (no installer)
+name: Windows release candidate (debug + setup)
 
 on:
   workflow_dispatch:
@@ -28,6 +28,9 @@ jobs:
   preview:
     runs-on: windows-latest
     timeout-minutes: 120
+    outputs:
+      build_date: ${{ steps.build_date.outputs.date }}
+      include_setup: ${{ steps.build_date.outputs.include_setup }}
     steps:
       - uses: actions/checkout@v4
       - uses: oven-sh/setup-bun@v2
@@ -193,7 +196,7 @@ jobs:
           bun scripts/smoke-join-ffmpeg.ts resources/binaries/ffmpeg.exe resources/binaries/ffprobe.exe
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Verify actual offline HTDemucs four-stem inference on Windows
-        if: ${{ github.event_name == 'pull_request' }}
+        if: ${{ github.event_name == 'pull_request' || github.ref == 'refs/heads/main' }}
         shell: pwsh
         timeout-minutes: 30
         run: |
@@ -214,7 +217,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           Remove-Item -LiteralPath $model -Force
       - name: Upload CPU and memory acceptance measurements
-        if: ${{ github.event_name == 'pull_request' && success() }}
+        if: ${{ (github.event_name == 'pull_request' || github.ref == 'refs/heads/main') && success() }}
         uses: actions/upload-artifact@v4
         with:
           name: demucs-cpu-metrics-${{ github.sha }}
@@ -224,10 +227,15 @@ jobs:
       - name: Prepare preview icon
         run: python scripts/create-preview-icon.py
       - name: Record stable UTC build date
+        id: build_date
         shell: pwsh
+        env:
+          INCLUDE_SETUP: ${{ (github.event_name == 'push' && github.ref == 'refs/heads/main') || (github.event_name == 'workflow_dispatch' && (inputs.include_installer || inputs.create_draft_release)) }}
         run: |
           $date = (Get-Date).ToUniversalTime().ToString("yyyy-MM-dd")
           "BUILD_DATE=$date" >> $env:GITHUB_ENV
+          "date=$date" >> $env:GITHUB_OUTPUT
+          "include_setup=$env:INCLUDE_SETUP" >> $env:GITHUB_OUTPUT
       - name: Build unpacked Windows debug executable
         shell: pwsh
         run: |
@@ -306,19 +314,21 @@ jobs:
           if-no-files-found: error
           compression-level: 0
           retention-days: 14
-      - name: Build optional dated Windows setup
-        if: ${{ github.event_name == 'workflow_dispatch' && inputs.include_installer }}
+      - name: Build dated Windows setup
+        if: ${{ steps.build_date.outputs.include_setup == 'true' }}
         shell: pwsh
         run: |
-          bun run dist:win
+          # Reuse the exact renderer, preload and bundled worker tested above.
+          bun x electron-builder --config electron-builder.yml --win --x64 --prepackaged release/win-unpacked --publish never
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          $original = "release/Vocalizer-0.3.0-x64-setup.exe"
+          $version = (Get-Content package.json -Raw | ConvertFrom-Json).version
+          $original = "release/Vocalizer-$version-x64-setup.exe"
           if (!(Test-Path -LiteralPath $original -PathType Leaf)) { throw "Missing NSIS setup" }
           $named = "release/Vocalizer-$env:BUILD_DATE-Windows-x64-Setup.exe"
           Copy-Item -LiteralPath $original -Destination $named
           Get-FileHash -Algorithm SHA256 $named | Format-List
-      - name: Upload optional dated setup
-        if: ${{ github.event_name == 'workflow_dispatch' && inputs.include_installer }}
+      - name: Upload dated setup
+        if: ${{ steps.build_date.outputs.include_setup == 'true' }}
         uses: actions/upload-artifact@v4
         with:
           name: Vocalizer-${{ env.BUILD_DATE }}-Windows-x64-Setup
@@ -329,21 +339,21 @@ jobs:
 
   draft_release:
     # A draft release is a private staging artifact, NOT a public release.
-    if: ${{ (github.event_name == 'push' && github.ref == 'refs/heads/main') || (github.event_name == 'workflow_dispatch' && inputs.create_draft_release) }}
+    if: ${{ github.ref == 'refs/heads/main' && (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.create_draft_release)) }}
     needs: preview
     runs-on: ubuntu-latest
+    env:
+      BUILD_DATE: ${{ needs.preview.outputs.build_date }}
     permissions:
       contents: write
     steps:
-      - name: Use UTC date for deterministic release title and file names
-        run: echo "BUILD_DATE=$(date -u +%F)" >> "$GITHUB_ENV"
       - name: Download dated debug ZIP
         uses: actions/download-artifact@v4
         with:
           name: Vocalizer-${{ env.BUILD_DATE }}-Windows-x64-Debug
           path: release-files
-      - name: Download optional setup
-        if: ${{ inputs.include_installer }}
+      - name: Download dated setup
+        if: ${{ needs.preview.outputs.include_setup == 'true' }}
         uses: actions/download-artifact@v4
         with:
           name: Vocalizer-${{ env.BUILD_DATE }}-Windows-x64-Setup
@@ -366,12 +376,12 @@ jobs:
             fi
             gh release edit "$tag" --repo "$GITHUB_REPOSITORY" \
               --target "$GITHUB_SHA" --draft --prerelease \
-              --notes "Unsigned Windows debug preview. Built from commit $GITHUB_SHA, Actions run $GITHUB_RUN_ID. Portable folder ZIP; no installer. No bundled model weights. Clean-Windows GUI, real microphone, and real ONNX inference not yet accepted. Do not publish before licensing and runtime gates pass."
+              --notes "Unsigned Windows debug preview. Built from commit $GITHUB_SHA, Actions run $GITHUB_RUN_ID. Portable folder ZIP and unsigned NSIS setup. No bundled model weights. Clean-Windows GUI, real microphone, and real ONNX inference not yet accepted. Do not publish before licensing and runtime gates pass."
           else
             gh release create "$tag" --repo "$GITHUB_REPOSITORY" \
               --target "$GITHUB_SHA" --title "Vocalizer $BUILD_DATE Windows Debug" \
               --draft --prerelease \
-              --notes "Unsigned Windows debug preview. Built from commit $GITHUB_SHA, Actions run $GITHUB_RUN_ID. Portable folder ZIP; no installer. No bundled model weights. Clean-Windows GUI, real microphone, and real ONNX inference not yet accepted. Do not publish before licensing and runtime gates pass."
+              --notes "Unsigned Windows debug preview. Built from commit $GITHUB_SHA, Actions run $GITHUB_RUN_ID. Portable folder ZIP and unsigned NSIS setup. No bundled model weights. Clean-Windows GUI, real microphone, and real ONNX inference not yet accepted. Do not publish before licensing and runtime gates pass."
           fi
           gh release upload "$tag" release-files/* --repo "$GITHUB_REPOSITORY" --clobber
 

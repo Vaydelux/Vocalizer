@@ -1,0 +1,15 @@
+# Vocalizer — engineering directive
+
+Follow the existing Windows-first offline audio studio architecture. Next.js/React static renderer, sandboxed Electron preload, typed IPC, FFmpeg/FFprobe, isolated Python CPU inference. Authoritative release gates: docs/INITIAL_RELEASE.md and docs/WINDOWS_ACCEPTANCE.md. Preserve existing functionality, batch real fixes, avoid speculative redesign and redundant validation.
+
+## Non-negotiable
+- Main is the release integration branch. Never publish a production release from a PR or unverified build. CI may stage a draft only.
+- Never bundle weights without exact redistribution permission and hash verification; local model import is not proof of redistribution rights. No automatic downloads, fabricated stems or unsupported GPU claims.
+- Keep sandbox/context isolation, sender authorization, no-overwrite output publication, bounded buffers, cancellation and private scratch cleanup intact.
+- Require source checks and packaged Windows smoke/inference qualification on the actual candidate; do not mark skipped tests passed. Use real clean Windows hardware for microphone/audio/offline acceptance.
+- Preserve user audio and project files; do not rewrite history or delete branches without checking unique work.
+
+## Completion checkpoint — 2026-12-11
+- Baseline main cc4bd656: source CI and Windows debug packaging passed Nov 12; installer and HTDemucs steps skipped on that run.
+- Candidate changes: stage setup and debug ZIP from main; propagate the producer build date; qualify HTDemucs on main; clear closed Electron window reference; reconcile outdated model notes. Verification of the new commit is pending.
+- Remaining: clean-machine installer/GUI/microphone/real-song offline acceptance; actual user RoFormer compatibility and quality; model redistribution and FFmpeg/runtime notices/provenance; history exposure review; signing or explicitly accepted unsigned prerelease. No public release approval yet.
