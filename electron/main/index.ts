@@ -96,6 +96,20 @@ function createWindow(): void {
   });
 
   const window = mainWindow;
+  const isTrustedUrl = (value: string): boolean => {
+    try {
+      const url = new URL(value);
+      return isPackaged ? url.protocol === "las:" && url.hostname === "renderer" : url.origin === "http://localhost:3000";
+    } catch { return false; }
+  };
+  window.webContents.session.setPermissionCheckHandler((contents, permission, requestingOrigin, details) => {
+    if (contents !== window.webContents || !isTrustedUrl(requestingOrigin) || details.isMainFrame === false) return false;
+    return permission === "clipboard-sanitized-write" || (permission === "media" && details.mediaType === "audio");
+  });
+  window.webContents.session.setPermissionRequestHandler((contents, permission, callback, details) => {
+    const trusted = contents === window.webContents && isTrustedUrl(details.requestingUrl) && details.isMainFrame === true;
+    callback(trusted && (permission === "clipboard-sanitized-write" || (permission === "media" && "mediaTypes" in details && details.mediaTypes?.length === 1 && details.mediaTypes[0] === "audio")));
+  });
   window.on("closed", () => {
     if (mainWindow === window) mainWindow = null;
   });
@@ -369,6 +383,8 @@ if (!app.requestSingleInstanceLock()) {
       return net.fetch(pathToFileURL(resolved).href);
     });
 
+    // Restrict Chromium permission grants to the trusted main frame. Audio capture
+    // is needed for Recorder/Karaoke; camera, geolocation and other device grants are not.
     registerIpcHandlers(() => mainWindow);
     // A minimal, production-friendly menu (no devtools in packaged builds).
     Menu.setApplicationMenu(

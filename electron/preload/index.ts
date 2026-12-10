@@ -18,6 +18,7 @@ const api: StudioNativeApi = {
 
   openFiles: (req) => ipcRenderer.invoke(IPC.DIALOG_OPEN_FILES, req ?? {}),
   saveFile: (req) => ipcRenderer.invoke(IPC.DIALOG_SAVE_FILE, req ?? {}),
+  saveProject: (req) => ipcRenderer.invoke(IPC.PROJECT_SAVE, req),
   openDirectory: (req) => ipcRenderer.invoke(IPC.DIALOG_OPEN_DIRECTORY, req ?? {}),
 
   probeMetadata: (req) => ipcRenderer.invoke(IPC.FFPROBE_METADATA, req),

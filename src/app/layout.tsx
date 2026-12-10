@@ -5,7 +5,7 @@ import { Toaster } from "@/components/ui/toaster";
 export const metadata: Metadata = {
   title: "Vocalizer — Local Audio Studio",
   description:
-    "Offline-first, enterprise-grade local audio studio: waveform editor, cutter, joiner, pitcher, key & BPM finder, recorder, karaoke, and neural stem separation. Files never leave your computer.",
+    "Offline-first local audio studio: waveform editor, cutter, joiner, pitcher, key & BPM finder, recorder, karaoke, and neural stem separation. Files never leave your computer.",
   keywords: ["audio", "local-first", "waveform", "cutter", "joiner", "pitch", "BPM", "karaoke", "separation", "stems"],
   authors: [{ name: "Local Audio Studio" }],
   icons: {

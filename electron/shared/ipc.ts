@@ -20,6 +20,7 @@ import type { NativeWaveformResult } from "./native-waveform";
 export const IPC = {
   DIALOG_OPEN_FILES: "dialog:openFiles",
   DIALOG_SAVE_FILE: "dialog:saveFile",
+  PROJECT_SAVE: "project:save",
   DIALOG_OPEN_DIRECTORY: "dialog:openDirectory",
   FFPROBE_METADATA: "ffprobe:metadata",
   FFMPEG_RUN: "ffmpeg:run",
@@ -64,6 +65,13 @@ export const saveFileRequestSchema = z.object({
 });
 export type SaveFileRequest = z.infer<typeof saveFileRequestSchema>;
 export type SaveFileResponse = string | null;
+
+export const projectSaveRequestSchema = z.object({
+  defaultName: z.string().min(1).max(200).regex(/^[^\\/:*?"<>|]+\.vocalizer$/i),
+  json: z.string().min(1).max(5 * 1024 * 1024),
+  saveAs: z.boolean().optional(),
+});
+export type ProjectSaveRequest = z.infer<typeof projectSaveRequestSchema>;
 
 export const openDirectoryRequestSchema = z.object({
   title: z.string().max(200).optional(),
@@ -341,6 +349,7 @@ export interface StudioNativeApi {
   getPathForFile(file: File): string;
   openFiles(req?: OpenFilesRequest): Promise<OpenFilesResponse>;
   saveFile(req?: SaveFileRequest): Promise<SaveFileResponse>;
+  saveProject(req: ProjectSaveRequest): Promise<SaveFileResponse>;
   openDirectory(req?: OpenDirectoryRequest): Promise<OpenDirectoryResponse>;
   probeMetadata(req: { path: string }): Promise<NativeAudioMeta>;
   runFfmpeg(op: FfmpegOp): Promise<FfmpegResult>;

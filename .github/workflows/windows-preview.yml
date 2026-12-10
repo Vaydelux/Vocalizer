@@ -230,7 +230,7 @@ jobs:
         id: build_date
         shell: pwsh
         env:
-          INCLUDE_SETUP: ${{ (github.event_name == 'push' && github.ref == 'refs/heads/main') || (github.event_name == 'workflow_dispatch' && (inputs.include_installer || inputs.create_draft_release)) }}
+          INCLUDE_SETUP: ${{ github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/main') || (github.event_name == 'workflow_dispatch' && (inputs.include_installer || inputs.create_draft_release)) }}
         run: |
           $date = (Get-Date).ToUniversalTime().ToString("yyyy-MM-dd")
           "BUILD_DATE=$date" >> $env:GITHUB_ENV
@@ -327,6 +327,11 @@ jobs:
           $named = "release/Vocalizer-$env:BUILD_DATE-Windows-x64-Setup.exe"
           Copy-Item -LiteralPath $original -Destination $named
           Get-FileHash -Algorithm SHA256 $named | Format-List
+      - name: Qualify installed Windows application and uninstall
+        if: ${{ steps.build_date.outputs.include_setup == 'true' }}
+        shell: pwsh
+        timeout-minutes: 15
+        run: ./scripts/smoke-windows-installer.ps1
       - name: Upload dated setup
         if: ${{ steps.build_date.outputs.include_setup == 'true' }}
         uses: actions/upload-artifact@v4

@@ -462,14 +462,32 @@ function triggerBrowserDownload(content: string, filename: string, mime = "appli
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-export async function saveProjectFile(): Promise<void> {
-  const json = exportProjectJson();
-  const title = useProject.getState().projectTitle;
-  const fileName = `${sanitizeFileName(title)}.vocalizer`;
+let projectSavePending = false;
+export async function saveProjectFile(saveAs = false): Promise<void> {
+  if (projectSavePending) return;
+  const snapshot = serializeProject();
+  const json = JSON.stringify(snapshot, null, 2);
+  const fileName = `${sanitizeFileName(snapshot.title).slice(0, 180)}.vocalizer`;
+  const comparable = (project: VocalizerProject) => JSON.stringify({ ...project, createdAt: "", updatedAt: "" });
+  const savedRevision = comparable(snapshot);
 
-  triggerBrowserDownload(json, fileName, "application/json");
-  useProject.getState().markSaved();
-  toast.success("Project saved successfully", { description: fileName });
+  projectSavePending = true;
+  try {
+    const api = native();
+    if (api) {
+      const savedPath = await api.saveProject({ defaultName: fileName, json, saveAs });
+      if (!savedPath) return;
+      if (comparable(serializeProject()) === savedRevision) useProject.getState().markSaved();
+      toast.success("Project saved", { description: savedPath });
+    } else {
+      triggerBrowserDownload(json, fileName, "application/json");
+      toast.info("Project export requested", { description: `Confirm ${fileName} in your Downloads folder. The browser cannot verify the write.` });
+    }
+  } catch (error) {
+    toast.error("Project not saved", { description: error instanceof Error ? error.message : "Choose a new writable project filename." });
+  } finally {
+    projectSavePending = false;
+  }
 }
 
 export async function loadProjectFromFile(file: File): Promise<void> {
@@ -479,6 +497,7 @@ export async function loadProjectFromFile(file: File): Promise<void> {
     }
     const raw = await file.text();
     const project = parseProjectJson(raw);
+    if (!confirmProjectReplacement()) return;
     await hydrateProject(project);
     toast.info("Project restored", { description: `${project.tracks.length} track(s) restored as metadata; use Relink Audio to enable playback and processing.` });
   } catch (err) {
@@ -488,7 +507,12 @@ export async function loadProjectFromFile(file: File): Promise<void> {
   }
 }
 
+function confirmProjectReplacement(): boolean {
+  return !useProject.getState().isDirty || typeof window === "undefined" || window.confirm("Replace this project and discard unsaved changes? Cancel to save your current project first.");
+}
+
 export function newProject(): void {
+  if (!confirmProjectReplacement()) return;
   useTracks.getState().clearAll();
   useMixer.setState(emptyProjectMixer());
   useAnalysis.setState({ bpmByTrack: {}, keyByTrack: {}, manualKeyByTrack: {} });

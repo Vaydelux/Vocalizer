@@ -5,17 +5,17 @@
  * decoder during import (see store-tracks), never by extension alone.
  */
 
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useId, useRef, useState } from "react";
 import { FileAudio, FolderUp } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useTracks } from "@/lib/studio/store-tracks";
-import { Button } from "@/components/ui/button";
 
 export function Dropzone({ compact = false }: { compact?: boolean }) {
   const [dragging, setDragging] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
   const addFiles = useTracks((s) => s.addFiles);
   const depth = useRef(0);
+  const helpId = useId();
 
   const onDrop = useCallback(
     (e: React.DragEvent) => {
@@ -33,10 +33,10 @@ export function Dropzone({ compact = false }: { compact?: boolean }) {
       role="button"
       tabIndex={0}
       aria-label="Import local audio files"
-      aria-describedby="vocalizer-import-help"
-      onClick={() => inputRef.current?.click()}
+      aria-describedby={helpId}
+      onClick={(event) => { if (event.target !== inputRef.current) inputRef.current?.click(); }}
       onKeyDown={(e) => {
-        if (e.key === "Enter" || e.key === " ") {
+        if (e.target === e.currentTarget && (e.key === "Enter" || e.key === " ")) {
           e.preventDefault();
           inputRef.current?.click();
         }
@@ -55,7 +55,7 @@ export function Dropzone({ compact = false }: { compact?: boolean }) {
       className={cn(
         "group flex w-full cursor-pointer flex-col items-center justify-center rounded-xl border-2 border-dashed border-border bg-card/40 text-center transition-colors hover:border-primary/50 hover:bg-muted/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
         dragging && "border-primary bg-primary/5",
-        compact ? "gap-2 px-4 py-6" : "gap-3 px-6 py-10"
+        compact ? "gap-2 px-4 py-6" : "gap-3 px-6 py-12"
       )}
     >
       <div
@@ -74,7 +74,7 @@ export function Dropzone({ compact = false }: { compact?: boolean }) {
         <p className="text-sm font-medium text-foreground">
           {dragging ? "Drop to import" : "Import audio files"}
         </p>
-        <p id="vocalizer-import-help" className="mt-0.5 text-xs text-muted-foreground">
+        <p id={helpId} className="mt-0.5 text-xs text-muted-foreground">
           Drag &amp; drop or press Enter to browse · MP3, WAV, FLAC, M4A, OGG · 500 MB per file
         </p>
       </div>
@@ -83,7 +83,8 @@ export function Dropzone({ compact = false }: { compact?: boolean }) {
         type="file"
         accept="audio/*,.mp3,.wav,.flac,.m4a,.aac,.ogg,.opus,.webm,.aiff,.aif,.wma"
         multiple
-        className="sr-only"
+        className="hidden"
+        tabIndex={-1}
         onChange={(e) => {
           const files = e.target.files;
           if (files && files.length > 0) addFiles(files);
