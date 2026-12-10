@@ -96,6 +96,15 @@ function createWindow(): void {
   });
 
   const window = mainWindow;
+  let blockedNetworkRequests = 0;
+  // Packaged renderer is local-only; dev retains its localhost tooling.
+  // This governs Chromium requests, not arbitrary native subprocess traffic.
+  if (isPackaged) {
+    window.webContents.session.webRequest.onBeforeRequest({ urls: ["http://*/*", "https://*/*", "ws://*/*", "wss://*/*", "ftp://*/*"] }, (_details, callback) => {
+      blockedNetworkRequests++;
+      callback({ cancel: true });
+    });
+  }
   const isTrustedUrl = (value: string): boolean => {
     try {
       const url = new URL(value);
@@ -142,6 +151,12 @@ function createWindow(): void {
     mainWindow.webContents.once("did-finish-load", () => {
       setTimeout(async () => {
         try {
+          if (isPackaged) {
+            const before = blockedNetworkRequests;
+            const rejected = await window.webContents.session.fetch("http://127.0.0.1:9/vocalizer-offline-smoke").then(() => false, () => true);
+            if (!rejected || blockedNetworkRequests <= before) throw new Error("Packaged Chromium network-denial policy was not exercised.");
+            console.log("SMOKE_NETWORK_DENIED");
+          }
           const fixture = process.env.VOCALIZER_SMOKE_AUDIO;
           const exportPath = process.env.VOCALIZER_SMOKE_EXPORT;
           const micFixture = process.env.VOCALIZER_SMOKE_RECORDING;

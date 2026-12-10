@@ -19,6 +19,7 @@
 import { spawn, type ChildProcess } from "node:child_process";
 import * as fs from "node:fs";
 import { buildFfmpegCommand } from "./ffmpeg-args";
+import { localMediaInputArgs } from "./local-media-protocol";
 import { getFfmpegPath } from "./paths";
 import { createStagedOutput, publishStagedOutput, cleanupStagedOutput } from "./export-file";
 import { probeFile } from "./ffprobe";
@@ -84,7 +85,7 @@ export async function runFfmpeg(op: FfmpegOp, emit: ProgressEmitter): Promise<Ff
     }
     throw error;
   }
-  const argv = built.argv;
+  const argv = localMediaInputArgs(built.argv);
 
   return new Promise<FfmpegResult>((resolve, reject) => {
     const proc = spawn(ffmpeg, argv, { shell: false, windowsHide: true });

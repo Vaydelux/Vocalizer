@@ -123,7 +123,7 @@ def _decode_source(input_path: str, profile: RoformerProfile, duration: float, r
     max_frames = math.ceil(MAX_INPUT_SECONDS * profile.sample_rate)
     # Decode directly to private disk scratch, never capture PCM in RAM.
     args = [executable, "-hide_banner", "-loglevel", "error", "-nostdin", "-n",
-            "-i", input_path, "-map", "0:a:0", "-t", str(MAX_INPUT_SECONDS + 0.1),
+            "-protocol_whitelist", "file,pipe", "-i", input_path, "-map", "0:a:0", "-t", str(MAX_INPUT_SECONDS + 0.1),
             "-vn", "-ar", str(profile.sample_rate), "-ac", str(profile.channels),
             "-f", "f32le", "-acodec", "pcm_f32le",
             "-fs", str((max_frames + profile.sample_rate) * frame_bytes), str(raw_path)]
@@ -325,7 +325,7 @@ def separate_roformer(
             for index, stem in enumerate(profile.stems):
                 on_progress(0.85 + 0.14 * index / len(profile.stems), "Encoding and verifying RoFormer stems")
                 argv = [os.environ.get("LAS_FFMPEG_PATH", "ffmpeg"), "-hide_banner",
-                        "-loglevel", "error", "-nostdin", "-n", "-i", str(intermediates[stem])]
+                        "-loglevel", "error", "-nostdin", "-n", "-protocol_whitelist", "file,pipe", "-i", str(intermediates[stem])]
                 if shared_gain < 1.0:
                     argv += ["-af", f"volume={shared_gain:.15g}:precision=double"]
                 argv += [*stem_codec_args(output_format, mp3_bitrate), str(paths[stem])]

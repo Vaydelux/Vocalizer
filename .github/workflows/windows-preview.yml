@@ -179,6 +179,26 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "The selected FFprobe binary failed validation" }
           Get-FileHash resources/binaries/ffmpeg.exe -Algorithm SHA256 | Format-List
           Get-FileHash resources/binaries/ffprobe.exe -Algorithm SHA256 | Format-List
+      - name: Record FFmpeg build and license evidence
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          New-Item -ItemType Directory -Force reports/ffmpeg-provenance | Out-Null
+          foreach ($tool in @("ffmpeg", "ffprobe")) {
+            $binary = "resources/binaries/$tool.exe"
+            & $binary -version | Set-Content -Encoding utf8 "reports/ffmpeg-provenance/$tool-version.txt"
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            & $binary -L | Set-Content -Encoding utf8 "reports/ffmpeg-provenance/$tool-license.txt"
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            Get-FileHash $binary -Algorithm SHA256 | ConvertTo-Json | Set-Content -Encoding utf8 "reports/ffmpeg-provenance/$tool-sha256.json"
+          }
+      - name: Upload FFmpeg provenance evidence
+        uses: actions/upload-artifact@v4
+        with:
+          name: vocalizer-ffmpeg-provenance-${{ github.sha }}
+          path: reports/ffmpeg-provenance/
+          if-no-files-found: error
+          retention-days: 30
       - name: Verify RoFormer shared-gain 24-bit PCM stem balance
         shell: pwsh
         run: |

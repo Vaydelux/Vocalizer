@@ -32,7 +32,7 @@ export function probeFile(filePath: string, signal?: AbortSignal): Promise<Nativ
     // User-supplied media is untrusted. Never allow a metadata process to hang
     // indefinitely or consume unlimited main-process RAM.
     const proc = spawn(ffprobe, [
-      "-v", "error", "-show_format", "-show_streams", "-print_format", "json", filePath,
+      "-v", "error", "-protocol_whitelist", "file,pipe", "-show_format", "-show_streams", "-print_format", "json", filePath,
     ], { shell: false, windowsHide: true });
     let output = "";
     let settled = false;

@@ -13,7 +13,7 @@ from errors import WorkerError
 
 def probe(path: str) -> dict:
     argv = [
-        os.environ.get("LAS_FFPROBE_PATH", "ffprobe"), "-v", "error", "-show_format", "-show_streams",
+        os.environ.get("LAS_FFPROBE_PATH", "ffprobe"), "-v", "error", "-protocol_whitelist", "file,pipe", "-show_format", "-show_streams",
         "-print_format", "json", path,
     ]
     proc = subprocess.run(argv, capture_output=True, text=True, timeout=30)

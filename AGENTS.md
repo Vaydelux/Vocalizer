@@ -26,3 +26,6 @@ Follow the existing Windows-first offline audio studio architecture. Next.js/Rea
 - Follow-up full-song RoFormer candidate: disk-backed input and float outputs, rolling overlap-add, scratch disk preflight, 15-minute/256 MiB limit, shared peak gain and >30-second packaged regression. Preserve CPU-only/strict model matching and current PR qualification; do not claim real checkpoint quality before testing.
 
 - Record a resolved build-environment dependency/license inventory and frozen lockfile per Windows build. Metadata alone does not grant redistribution rights, identify all packaged components, or establish absence of vulnerabilities. Security advisory and model/runtime notice review remain open.
+
+- PR #43 qualified source and Windows installer lifecycle at bfde08d (runs 48630742911 and 48630742822), merged into main at 1a90300. Earlier unsigned draft EXE is available; no public release approval.
+- Follow-up restricts packaged Chromium HTTP(S)/WebSocket/FTP requests and explicitly limits app-owned FFmpeg input protocols. This does not establish OS-level confinement of third-party libraries, network shares or subprocesses; physical disconnected acceptance remains required. Capture FFmpeg version, license output and hashes as provenance evidence; not a redistribution clearance.
