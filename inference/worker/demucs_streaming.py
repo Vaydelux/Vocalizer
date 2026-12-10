@@ -194,7 +194,7 @@ def render_streaming_stems(
             ffmpeg = os.environ.get("LAS_FFMPEG_PATH", "ffmpeg")
             argv = [
                 ffmpeg, "-hide_banner", "-loglevel", "error", "-nostdin", "-n",
-                "-i", str(scratch_paths[stem]), "-af", f"volume={gain:.12g}",
+                "-protocol_whitelist", "file,pipe", "-i", str(scratch_paths[stem]), "-af", f"volume={gain:.12g}",
                 *codec, str(output_paths[stem]),
             ]
             timeout = max(90, min(3600, int(input_duration * 3)))

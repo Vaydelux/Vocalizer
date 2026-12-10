@@ -2,20 +2,20 @@
 
 Real, local CPU separation: [python-audio-separator](https://github.com/nomadkaraoke/python-audio-separator)
 for MDX-Net, and the official [Demucs](https://github.com/facebookresearch/demucs) API
-for hash-verified HTDemucs v4 four-stem support. Local BS-RoFormer and Mel-Band RoFormer safetensors/config pairs are supported in a bounded CPU compatibility preview; see ../docs/ROFORMER_LOCAL_MODELS.md.
+for hash-verified HTDemucs v4 four-stem support. Local BS-RoFormer and Mel-Band RoFormer safetensors/config pairs are supported in a bounded CPU full-song candidate (15 minutes / 256 MiB; real-model qualification pending); see ../docs/ROFORMER_LOCAL_MODELS.md.
 No cloud inference, no automatic checkpoint downloads and no fabricated stems.
 
 ## Status
 
-**Verified on Linux x64 CPU** (the only environment available in this build):
+**Historical Linux x64 CPU verification and current Windows security candidate:**
 
 | Component | Version |
 |---|---|
 | Python | 3.12.16 |
 | audio-separator | 0.47.2 |
 | onnxruntime | 1.31.1 (CPUExecutionProvider) |
-| torch | 2.5.1+cpu (Windows Demucs experimental stack; previous Linux verification used 2.15.0+cpu) |
-| torchvision | 0.20.1+cpu (Windows Demucs experimental stack) |
+| torch | 2.10.0+cpu (Windows security-upgrade candidate; previous Linux verification used 2.15.0+cpu) |
+| torchvision | 0.25.0+cpu (Windows Demucs experimental stack) |
 | FFmpeg / FFprobe | 7.1.5 (system) |
 | Model | UVR-MDX-NET-Inst_HQ_5.onnx (MDX-Net, ~59 MB) |
 
@@ -142,4 +142,10 @@ verified rights is chosen).
 
 The new four-stem implementation is gated on real Windows audio acceptance and is **not yet production verified**. It uses exactly `955717e8-8726e21a.th`, checks SHA-256 `8726e21a993978c7ba086d3872e7608d7d5bfca646ca4aca459ffda844faa8b4`, and loads the single-model signature from an explicit local directory. No model is bundled or downloaded by the worker. See [the full operator and acceptance guide](../docs/DEMUCS_V4_OFFLINE.md).
 
-**Windows Demucs dependency gate:** Use a matched CPU-only Torch/Audio/Vision trio: `torch==2.5.1+cpu`, `torchaudio==2.5.1+cpu`, `torchvision==0.20.1+cpu`. The Windows workflow verifies importability and `pip check` before PyInstaller. This is different from the earlier Linux MDX verification environment.
+**Windows Demucs dependency gate:** Use a matched CPU-only Torch/Audio/Vision trio: `torch==2.10.0+cpu`, `torchaudio==2.10.0+cpu`, `torchvision==0.25.0+cpu`. The Windows workflow verifies importability and `pip check` before PyInstaller. The new 2.10.0 trio is not qualified until all packaged inference checks pass. The official legacy checkpoint alone permits explicit full deserialization of SHA-256-verified bytes; arbitrary PyTorch checkpoints remain rejected. This is different from the earlier Linux MDX verification environment.
+
+### Offline MDX model metadata
+
+The packaged build extracts a single exact-hash checkpoint parameter record from the pinned UVR catalog revision 3826b05b570dbd4fbedbc807758803b35348ba1b. Source-mode builders must first run scripts/prepare-mdx-metadata.py with the verified local ONNX and the catalog from that revision, outputting inference/worker/mdx-verified-metadata.json. The worker refuses upstream catalog/metadata/model downloads, uses CPU ONNX at model-native dimensions, and requires this trusted bundled record. The low-memory profile reduces overlap rather than converting the fixed-shape ONNX to PyTorch. No model bytes are bundled. Windows qualification of this change is pending.
+
+The fixed MDX checkpoint now uses a direct CPU ONNX spectral execution candidate (periodic Hann STFT, native tensor dimensions, compensated complementary stem, disk-backed overlap-add and shared gain). It does not import the upstream high-level separator in a job. Both direct frozen job and interactive parent protocol must pass. Fixed 15-minute/256 MiB cap; model weights are not bundled. Numerical/perceptual quality and physical device gate remain open.

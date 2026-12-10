@@ -37,7 +37,7 @@ jobs:
       - name: Studio TypeScript unit tests
         run: bun run test
       - name: Install safe local-model YAML parser
-        run: python -m pip install "PyYAML>=6.0.2,<7"
+        run: python -m pip install "PyYAML>=6.0.2,<7" numpy
       - name: Verify Python syntax
         run: python -m compileall -q inference/worker scripts/verify-separation.py
       - name: Worker protocol and cancellation tests

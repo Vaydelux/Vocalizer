@@ -74,7 +74,7 @@ const MODEL_PRESETS: ModelPreset[] = [
     name: "Mel-Band RoFormer — Local Vocals",
     architecture: "melband-roformer",
     defaultStems: ["Vocals", "Instrumental"],
-    description: "Use your own paired model.safetensors + config.yaml. CPU preview processes up to 30 seconds; incompatible model weights fail explicitly.",
+    description: "Use your own paired model.safetensors + config.yaml. CPU processing supports up to 15 minutes / 256 MiB; incompatible model weights fail explicitly.",
     defaultFile: "model.safetensors",
   },
   {

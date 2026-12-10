@@ -26,6 +26,9 @@ import os
 import subprocess
 import sys
 import time
+import queue
+import threading
+import signal
 
 WORKER_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "inference", "worker")
 
@@ -39,7 +42,7 @@ def sha256_file(path: str) -> str:
 
 
 def ffprobe(path: str) -> dict:
-    argv = ["ffprobe", "-v", "error", "-show_format", "-show_streams", "-print_format", "json", path]
+    argv = [os.environ.get("LAS_FFPROBE_PATH", "ffprobe"), "-v", "error", "-show_format", "-show_streams", "-print_format", "json", path]
     proc = subprocess.run(argv, capture_output=True, text=True, timeout=60)
     if proc.returncode != 0:
         raise RuntimeError(f"FFprobe failed for {path}: {proc.stderr[:200]}")
@@ -78,7 +81,10 @@ def main() -> int:
     ap.add_argument("--format", default="wav", choices=["wav", "wav24", "mp3", "flac"])
     ap.add_argument("--stems", default="Vocals,Instrumental")
     ap.add_argument("--segment", type=int, default=256, help="MDX segment size (lower = less RAM)")
+    ap.add_argument("--timeout", type=int, default=300, help="Total worker protocol deadline in seconds")
     args = ap.parse_args()
+    if not 30 <= args.timeout <= 1800:
+        ap.error("--timeout must be 30–1800 seconds")
 
     if not os.path.isfile(args.model_path):
         print("Model checkpoint not found; automatic downloads are disabled.", file=sys.stderr)
@@ -120,9 +126,10 @@ def main() -> int:
         command,
         stdin=subprocess.PIPE,
         stdout=subprocess.PIPE,
-        stderr=subprocess.DEVNULL,
+        stderr=None,
         text=True,
         cwd=WORKER_DIR,
+        start_new_session=os.name != "nt",
     )
     assert proc.stdin is not None and proc.stdout is not None
 
@@ -130,56 +137,81 @@ def main() -> int:
         proc.stdin.write(json.dumps(msg) + "\n")
         proc.stdin.flush()
 
+    # A blocking readline has no deadline on Windows. A dedicated reader
+    # feeds a bounded queue while the main thread enforces startup/job limits.
+    messages = queue.Queue(maxsize=256)
+    def reader():
+        for line in proc.stdout:
+            messages.put(line)
+        messages.put(None)
+    threading.Thread(target=reader, daemon=True).start()
+    deadline = time.monotonic() + args.timeout
+    def receive(until):
+        while True:
+            left = until - time.monotonic()
+            if left <= 0:
+                raise TimeoutError("Worker protocol deadline expired")
+            try:
+                line = messages.get(timeout=left)
+            except queue.Empty as exc:
+                raise TimeoutError("Worker protocol deadline expired") from exc
+            if line is None:
+                raise RuntimeError("Worker stdout closed before terminal response")
+            try:
+                msg = json.loads(line)
+                if isinstance(msg, dict):
+                    return msg
+            except json.JSONDecodeError:
+                print("Ignoring non-protocol worker output", file=sys.stderr, flush=True)
+
+    def terminate_tree():
+        if proc.poll() is not None:
+            return
+        if os.name == "nt":
+            subprocess.run(["taskkill", "/PID", str(proc.pid), "/T", "/F"],
+                           capture_output=True, timeout=15, check=False)
+        else:
+            try:
+                os.killpg(proc.pid, signal.SIGKILL)
+            except ProcessLookupError:
+                pass
+        try:
+            proc.wait(timeout=5)
+        except subprocess.TimeoutExpired:
+            proc.kill()
+
     result = None
     error = None
     try:
-        # Interactive protocol: init → separate → read until result/error →
-        # THEN shutdown. (Sending shutdown upfront would cancel the active job —
-        # the worker's graceful-shutdown behavior is by design.)
+        print("Starting worker protocol handshake", flush=True)
         send({"type": "init", "protocolVersion": 1})
-        ready = False
-        for line in proc.stdout:
-            line = line.strip()
-            if not line:
-                continue
-            try:
-                msg = json.loads(line)
-            except json.JSONDecodeError:
-                continue
+        startup_deadline = min(deadline, time.monotonic() + 60)
+        while True:
+            msg = receive(startup_deadline)
             if msg.get("type") == "ready":
-                ready = True
                 break
-        if not ready:
-            print("Worker did not become ready", file=sys.stderr)
-            return 1
-
+            if msg.get("type") == "error":
+                raise RuntimeError(f"Worker initialization error: {msg}")
+        print("Worker ready; submitting verified MDX job", flush=True)
         send(separate_req)
-        for line in proc.stdout:
-            line = line.strip()
-            if not line:
-                continue
-            try:
-                msg = json.loads(line)
-            except json.JSONDecodeError:
-                continue
+        while True:
+            msg = receive(deadline)
             if msg.get("type") == "progress":
                 p = msg.get("progress")
-                print(f"  [{msg.get('stage')}] {'indeterminate' if p is None else f'{p:.0%}'}")
+                print(f"  [{msg.get('stage')}] {'indeterminate' if p is None else f'{p:.0%}'}", flush=True)
             elif msg.get("type") == "result":
                 result = msg
                 break
             elif msg.get("type") == "error":
                 error = msg
                 break
-
         send({"type": "shutdown"})
-        try:
-            proc.wait(timeout=15)
-        except subprocess.TimeoutExpired:
-            proc.kill()
+        proc.wait(timeout=15)
+    except (TimeoutError, RuntimeError, OSError, subprocess.TimeoutExpired) as exc:
+        print(f"SEPARATION FAILED: {exc}", file=sys.stderr, flush=True)
+        return 1
     finally:
-        if proc.poll() is None:
-            proc.kill()
+        terminate_tree()
 
     if error or not result:
         print(f"SEPARATION FAILED: {error or 'no result'}", file=sys.stderr)

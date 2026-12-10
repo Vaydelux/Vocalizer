@@ -32,7 +32,7 @@ export function generateNativeStemWaveform(
   return new Promise<NativeWaveformResult>((resolve, reject) => {
     const args = [
       "-hide_banner", "-nostdin", "-v", "error",
-      "-i", approvedPath,
+      "-protocol_whitelist", "file,pipe", "-i", approvedPath,
       "-map", "0:a:0", "-vn", "-sn", "-dn",
       "-ac", "1", "-ar", "8000",
       "-f", "f32le", "pipe:1",

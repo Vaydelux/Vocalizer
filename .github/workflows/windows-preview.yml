@@ -22,7 +22,9 @@ permissions:
 # A new release-branch revision supersedes older unsigned preview builds.
 concurrency:
   group: windows-preview-${{ github.ref }}
-  cancel-in-progress: true
+  # Preserve an already running Windows qualification on PR #44; a newer
+  # revision queues without destroying completed native test evidence.
+  cancel-in-progress: ${{ github.event_name != 'pull_request' }}
 
 jobs:
   preview:
@@ -101,10 +103,70 @@ jobs:
           # Validate the native CPU stack before freezing it into an EXE.
           python -m pip check
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          python -c "import torch, torchvision, torchaudio, demucs.pretrained, demucs.apply, demucs.audio, audio_separator.separator; assert torch.__version__.startswith('2.5.1'); assert torchaudio.__version__.startswith('2.5.1'); assert not torch.cuda.is_available(); print('CPU Torch + TorchAudio + Demucs imports verified')"
+          python -c "import torch, torchvision, torchaudio, demucs.pretrained, demucs.apply, demucs.audio, audio_separator.separator; assert torch.__version__.startswith('2.10.0'); assert torchaudio.__version__.startswith('2.10.0'); assert not torch.cuda.is_available(); print('CPU Torch + TorchAudio + Demucs imports verified')"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           python -m pip install pyinstaller pillow
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Record resolved dependency and license inventory
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force reports/release-inventory | Out-Null
+          python scripts/collect-release-inventory.py --output reports/release-inventory/dependencies.json
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Copy-Item bun.lock reports/release-inventory/bun.lock
+          Copy-Item inference/requirements/cpu.txt reports/release-inventory/cpu-requirements.txt
+      - name: Audit exact resolved Python and JavaScript dependencies
+        shell: pwsh
+        timeout-minutes: 6
+        run: |
+          $ErrorActionPreference = "Stop"
+          # Advisory findings are evidence for the public release gate, not a
+          # native compilation failure. Handle native exit codes explicitly.
+          $PSNativeCommandUseErrorActionPreference = $false
+          $auditDir = "reports/release-inventory"
+          python scripts/audit-resolved-python.py "$auditDir/dependencies.json" "$auditDir/python-audit-requirements.txt"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          # Audit tooling runs in a separate environment and is never frozen into the worker.
+          $venv = Join-Path $env:RUNNER_TEMP "vocalizer-audit-venv"
+          python -m venv $venv
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $auditPython = Join-Path $venv "Scripts/python.exe"
+          & $auditPython -m pip install --disable-pip-version-check pip-audit
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & $auditPython -m pip_audit --no-deps --disable-pip --requirement "$auditDir/python-audit-requirements.txt" --format json --output "$auditDir/python-advisories.json" --timeout 15
+          $pythonExit = $LASTEXITCODE
+          bun audit --json 1> "$auditDir/javascript-advisories.json" 2> "$auditDir/javascript-audit-stderr.txt"
+          $jsExit = $LASTEXITCODE
+          @{ pythonExit = $pythonExit; javascriptExit = $jsExit; note = "Nonzero exits, skipped packages or scanner errors require review; no public release approval." } | ConvertTo-Json | Set-Content -Encoding utf8 "$auditDir/audit-status.json"
+          if ($pythonExit -ne 0 -or $jsExit -ne 0) { Write-Warning "Advisories or scanner errors require release disposition." }
+          # Require usable reports; do not hide a scanner failure as a clean audit.
+          python scripts/check-advisory-reports.py $auditDir
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          # Explicit exit prevents GitHub pwsh from propagating a stale Bun exit.
+          # A successful evidence step is NOT approval of public distribution.
+          exit 0
+      - name: Upload resolved dependency inventory
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: vocalizer-dependency-inventory-${{ github.sha }}
+          path: reports/release-inventory/
+          if-no-files-found: error
+          retention-days: 30
+      - name: Prepare exact-hash offline MDX metadata
+        shell: pwsh
+        timeout-minutes: 5
+        run: |
+          $ErrorActionPreference = "Stop"
+          $model = Join-Path $env:RUNNER_TEMP "UVR-MDX-NET-Inst_HQ_5.onnx"
+          $catalog = Join-Path $env:RUNNER_TEMP "vocalizer-mdx-catalog.json"
+          curl.exe --fail --location --connect-timeout 20 --max-time 120 --retry 2 --retry-max-time 180 --output $model "https://github.com/TRvlvr/model_repo/releases/download/all_public_uvr_models/UVR-MDX-NET-Inst_HQ_5.onnx"
+          if ($LASTEXITCODE -ne 0) { throw "MDX fixture acquisition failed" }
+          curl.exe --fail --location --connect-timeout 20 --max-time 30 --output $catalog "https://raw.githubusercontent.com/TRvlvr/application_data/3826b05b570dbd4fbedbc807758803b35348ba1b/mdx_model_data/model_data_new.json"
+          if ($LASTEXITCODE -ne 0) { throw "Pinned MDX metadata acquisition failed" }
+          python -u scripts/prepare-mdx-metadata.py --model $model --catalog $catalog --output inference/worker/mdx-verified-metadata.json
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Remove-Item -LiteralPath $catalog -Force
       - name: Package isolated Windows worker
         shell: pwsh
         run: |
@@ -164,6 +226,33 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "The selected FFprobe binary failed validation" }
           Get-FileHash resources/binaries/ffmpeg.exe -Algorithm SHA256 | Format-List
           Get-FileHash resources/binaries/ffprobe.exe -Algorithm SHA256 | Format-List
+      - name: Record FFmpeg build and license evidence
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          New-Item -ItemType Directory -Force reports/ffmpeg-provenance | Out-Null
+          foreach ($tool in @("ffmpeg", "ffprobe")) {
+            $binary = "resources/binaries/$tool.exe"
+            & $binary -version | Set-Content -Encoding utf8 "reports/ffmpeg-provenance/$tool-version.txt"
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            & $binary -L | Set-Content -Encoding utf8 "reports/ffmpeg-provenance/$tool-license.txt"
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            Get-FileHash $binary -Algorithm SHA256 | ConvertTo-Json | Set-Content -Encoding utf8 "reports/ffmpeg-provenance/$tool-sha256.json"
+          }
+      - name: Upload FFmpeg provenance evidence
+        uses: actions/upload-artifact@v4
+        with:
+          name: vocalizer-ffmpeg-provenance-${{ github.sha }}
+          path: reports/ffmpeg-provenance/
+          if-no-files-found: error
+          retention-days: 30
+      - name: Stage FFmpeg binary notices and provenance
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          New-Item -ItemType Directory -Force resources/binaries/notices | Out-Null
+          Copy-Item reports/ffmpeg-provenance/* resources/binaries/notices/
+          Copy-Item docs/FFMPEG_DISTRIBUTION.md resources/binaries/notices/FFMPEG_DISTRIBUTION.md
       - name: Verify RoFormer shared-gain 24-bit PCM stem balance
         shell: pwsh
         run: |
@@ -216,6 +305,32 @@ jobs:
           python scripts/smoke-demucs.py --exe inference-dist/windows-x64/inference-worker.exe --model $model --ffmpeg resources/binaries/ffmpeg.exe --ffprobe resources/binaries/ffprobe.exe --metrics-output (Join-Path $env:RUNNER_TEMP "vocalizer-demucs-perf.json")
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           Remove-Item -LiteralPath $model -Force
+      - name: Verify packaged MDX-Net after runtime security upgrade
+        if: ${{ github.event_name == 'pull_request' || github.ref == 'refs/heads/main' }}
+        shell: pwsh
+        timeout-minutes: 15
+        run: |
+          $ErrorActionPreference = "Stop"
+          $model = Join-Path $env:RUNNER_TEMP "UVR-MDX-NET-Inst_HQ_5.onnx"
+          $inputFile = Join-Path $env:RUNNER_TEMP "vocalizer-mdx-security-input.wav"
+          $outDir = Join-Path $env:RUNNER_TEMP "vocalizer-mdx-security-output"
+          if (!(Test-Path -LiteralPath $model -PathType Leaf)) { throw "Prepared MDX fixture is missing" }
+          if ((Get-FileHash $model -Algorithm SHA256).Hash.ToLowerInvariant() -ne "811cb24095d865763752310848b7ec86aeede0626cb05749ab35350e46897000") { throw "MDX checkpoint checksum mismatch" }
+          $env:LAS_FFMPEG_PATH = (Resolve-Path resources/binaries/ffmpeg.exe).Path
+          $env:LAS_FFPROBE_PATH = (Resolve-Path resources/binaries/ffprobe.exe).Path
+          $env:PATH = (Split-Path $env:LAS_FFMPEG_PATH -Parent) + ";" + $env:PATH
+          & $env:LAS_FFMPEG_PATH -hide_banner -loglevel error -nostdin -n -f lavfi -i "sine=frequency=440:duration=6" -ac 2 -c:a pcm_s16le $inputFile
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          try {
+            python -u scripts/smoke-mdx-direct.py --exe inference-dist/windows-x64/inference-worker.exe --model $model --input $inputFile
+            if ($LASTEXITCODE -ne 0) { throw "Direct packaged MDX job failed" }
+            python -u scripts/verify-separation.py --input $inputFile --out $outDir --model-path $model --worker-exe inference-dist/windows-x64/inference-worker.exe --ffprobe-path $env:LAS_FFPROBE_PATH --segment 256 --timeout 300
+            if ($LASTEXITCODE -ne 0) { throw "Packaged MDX regression failed" }
+          } finally {
+            Remove-Item -LiteralPath $model -Force -ErrorAction SilentlyContinue
+            Remove-Item -LiteralPath $inputFile -Force -ErrorAction SilentlyContinue
+            Remove-Item -LiteralPath $outDir -Recurse -Force -ErrorAction SilentlyContinue
+          }
       - name: Upload CPU and memory acceptance measurements
         if: ${{ (github.event_name == 'pull_request' || github.ref == 'refs/heads/main') && success() }}
         uses: actions/upload-artifact@v4
@@ -332,6 +447,20 @@ jobs:
         shell: pwsh
         timeout-minutes: 15
         run: ./scripts/smoke-windows-installer.ps1
+      - name: Record release checksums
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $items = Get-ChildItem release -File | Where-Object { $_.Name -like "Vocalizer-$env:BUILD_DATE-Windows-x64-*" }
+          if ($items.Count -lt 1) { throw "No release assets to hash" }
+          $items | Sort-Object Name | ForEach-Object { "$((Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant())  $($_.Name)" } | Set-Content -Encoding ascii release/SHA256SUMS.txt
+      - name: Upload release checksums
+        uses: actions/upload-artifact@v4
+        with:
+          name: vocalizer-release-checksums
+          path: release/SHA256SUMS.txt
+          if-no-files-found: error
+          retention-days: 14
       - name: Upload dated setup
         if: ${{ steps.build_date.outputs.include_setup == 'true' }}
         uses: actions/upload-artifact@v4
@@ -363,6 +492,11 @@ jobs:
         with:
           name: Vocalizer-${{ env.BUILD_DATE }}-Windows-x64-Setup
           path: release-files
+      - name: Download release checksums
+        uses: actions/download-artifact@v4
+        with:
+          name: vocalizer-release-checksums
+          path: release-files
       - name: Create or update GitHub DRAFT prerelease
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -381,12 +515,12 @@ jobs:
             fi
             gh release edit "$tag" --repo "$GITHUB_REPOSITORY" \
               --target "$GITHUB_SHA" --draft --prerelease \
-              --notes "Unsigned Windows debug preview. Built from commit $GITHUB_SHA, Actions run $GITHUB_RUN_ID. Portable folder ZIP and unsigned NSIS setup. No bundled model weights. Clean-Windows GUI, real microphone, and real ONNX inference not yet accepted. Do not publish before licensing and runtime gates pass."
+              --notes "Unsigned Windows internal preview. Built from commit $GITHUB_SHA, Actions run $GITHUB_RUN_ID. Portable ZIP and unsigned NSIS setup; no bundled model weights. Advisory findings, clean-Windows GUI, real microphone, real-song acceptance and licensing require release disposition. DO NOT publish before all public release gates pass."
           else
             gh release create "$tag" --repo "$GITHUB_REPOSITORY" \
               --target "$GITHUB_SHA" --title "Vocalizer $BUILD_DATE Windows Debug" \
               --draft --prerelease \
-              --notes "Unsigned Windows debug preview. Built from commit $GITHUB_SHA, Actions run $GITHUB_RUN_ID. Portable folder ZIP and unsigned NSIS setup. No bundled model weights. Clean-Windows GUI, real microphone, and real ONNX inference not yet accepted. Do not publish before licensing and runtime gates pass."
+              --notes "Unsigned Windows internal preview. Built from commit $GITHUB_SHA, Actions run $GITHUB_RUN_ID. Portable ZIP and unsigned NSIS setup; no bundled model weights. Advisory findings, clean-Windows GUI, real microphone, real-song acceptance and licensing require release disposition. DO NOT publish before all public release gates pass."
           fi
           gh release upload "$tag" release-files/* --repo "$GITHUB_REPOSITORY" --clobber
 

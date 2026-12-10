@@ -10,12 +10,14 @@ from typing import Any
 from tempfile import TemporaryDirectory
 import math
 import shutil
+from hashlib import sha256
+from io import BytesIO
 
 from audio_validation import probe
 from demucs_streaming import MAX_LONG_INPUT_SECONDS, render_streaming_stems
 from errors import WorkerError
 from audio_encoding_options import require_mp3_bitrate
-from local_model import DEMUCS_SIGNATURE, require_local_demucs_model
+from local_model import DEMUCS_SHA256, require_local_demucs_model
 
 FOUR_STEMS = ("Vocals", "Drums", "Bass", "Other")
 PROFILES = {
@@ -23,6 +25,23 @@ PROFILES = {
     "balanced": {"shifts": 1, "overlap": 0.25, "segment": 7},
     "thorough": {"shifts": 2, "overlap": 0.25, "segment": 7},
 }
+
+
+def load_verified_demucs(checkpoint: Path):
+    """Only deserialize the exact approved official legacy checkpoint bytes.
+
+    PyTorch >=2.6 defaults to weights_only=True, but this legacy package
+    contains a model class. Never globally disable the restricted loader.
+    Hash and deserialize the same immutable in-memory bytes; never accept
+    arbitrary pickled user checkpoints.
+    """
+    data = checkpoint.read_bytes()
+    if sha256(data).hexdigest() != DEMUCS_SHA256:
+        raise WorkerError("model-corrupted", "HTDemucs checkpoint changed before deserialization.")
+    import torch
+    from demucs.states import load_model
+    package = torch.load(BytesIO(data), map_location="cpu", weights_only=False)
+    return load_model(package)
 
 
 def separate_demucs(
@@ -68,7 +87,7 @@ def separate_demucs(
 
     checkpoint = require_local_demucs_model(model_id, model_path)
     try:
-        from demucs.pretrained import get_model
+        from demucs.states import load_model  # noqa: F401 — dependency preflight
     except ImportError as exc:
         raise WorkerError("architecture-unsupported", "Demucs 4.0.1 CPU dependencies unavailable.") from exc
 
@@ -80,7 +99,7 @@ def separate_demucs(
             staged = Path(tmp) / checkpoint.name
             shutil.copyfile(checkpoint, staged)
             require_local_demucs_model(model_id, str(staged))
-            model = get_model(DEMUCS_SIGNATURE, repo=staged.parent)
+            model = load_verified_demucs(staged)
             model.cpu().eval()
         if set(model.sources) != {stem.lower() for stem in FOUR_STEMS}:
             raise WorkerError("architecture-unsupported", "Checkpoint is not the verified four-stem model.")
