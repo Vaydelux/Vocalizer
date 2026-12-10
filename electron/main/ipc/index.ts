@@ -14,6 +14,7 @@ import {
   IPC,
   openFilesRequestSchema,
   saveFileRequestSchema,
+  projectSaveRequestSchema,
   openDirectoryRequestSchema,
   ffprobeRequestSchema,
   ffmpegOpSchema,
@@ -257,6 +258,30 @@ export function registerIpcHandlers(getMainWindow: () => BrowserWindow | null): 
       ],
     });
     return result.canceled ? null : result.filePath;
+  });
+
+  ipcMain.handle(IPC.PROJECT_SAVE, async (event, raw) => {
+    assertSender(event);
+    const req = projectSaveRequestSchema.parse(raw);
+    if (Buffer.byteLength(req.json, "utf8") > 5 * 1024 * 1024) throw new Error("Project exceeds 5 MiB.");
+    const data = JSON.parse(req.json);
+    if (data === null || typeof data !== "object" || Array.isArray(data)) throw new Error("Invalid project metadata.");
+    const result = await dialog.showSaveDialog({ title: "Save project as a new file", defaultPath: req.defaultName, filters: [{ name: "Vocalizer project", extensions: ["vocalizer"] }] });
+    if (result.canceled || !result.filePath) return null;
+    const destination = result.filePath;
+    if (!path.isAbsolute(destination) || path.extname(destination).toLowerCase() !== ".vocalizer") throw new Error("Select a .vocalizer project destination.");
+    // Never replace an existing file, even if the native dialog offered overwrite.
+    const handle = await fs.promises.open(destination, "wx");
+    try {
+      await handle.writeFile(req.json, "utf8");
+      await handle.sync();
+      await handle.close();
+    } catch (error) {
+      await handle.close().catch(() => {});
+      await fs.promises.unlink(destination).catch(() => {});
+      throw error;
+    }
+    return destination;
   });
 
   ipcMain.handle(IPC.DIALOG_OPEN_DIRECTORY, async (event, raw) => {

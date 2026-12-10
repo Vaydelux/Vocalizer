@@ -18,3 +18,5 @@ Follow the existing Windows-first offline audio studio architecture. Next.js/Rea
 - Use original unified waveform branding, semantic light/dark tokens, restrained surfaces, real action labels, keyboard focus and responsive layouts. Keep high-density audio controls usable; no decorative animation on waveform/mixer surfaces.
 - No claims of enterprise certification or guaranteed saves without evidence. Confirm destructive project replacement; preserve source media; surface actual errors and success through mounted notifications.
 - Keep library rendering bounded and every workflow discoverable; verify desktop keyboard, scaling, real audio and installation on clean Windows before release.
+
+- Desktop project saves use a main-owned dialog, bounded metadata, exclusive new-file creation and confirmed write completion. Browser downloads remain unverified; existing project files are never overwritten. The permission policy is limited to trusted audio capture and sanitized clipboard writes; real microphone qualification remains required.

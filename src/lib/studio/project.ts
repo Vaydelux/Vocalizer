@@ -467,9 +467,20 @@ export async function saveProjectFile(): Promise<void> {
   const title = useProject.getState().projectTitle;
   const fileName = `${sanitizeFileName(title)}.vocalizer`;
 
-  triggerBrowserDownload(json, fileName, "application/json");
-  useProject.getState().markSaved();
-  toast.info("Project export requested", { description: `Check your Downloads or save dialog for ${fileName}.` });
+  try {
+    const api = native();
+    if (api) {
+      const savedPath = await api.saveProject({ defaultName: fileName, json });
+      if (!savedPath) return;
+      if (exportProjectJson() === json) useProject.getState().markSaved();
+      toast.success("Project saved", { description: savedPath });
+    } else {
+      triggerBrowserDownload(json, fileName, "application/json");
+      toast.info("Project export requested", { description: `Confirm ${fileName} in your Downloads folder. The browser cannot verify the write.` });
+    }
+  } catch (error) {
+    toast.error("Project not saved", { description: error instanceof Error ? error.message : "Choose a new writable project filename." });
+  }
 }
 
 export async function loadProjectFromFile(file: File): Promise<void> {
