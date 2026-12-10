@@ -236,7 +236,7 @@ export function ProjectBar() {
           </Badge>
         ) : (
           <Badge variant="outline" className="h-5 px-1.5 text-[10px] gap-1 text-muted-foreground border-border/40">
-            Saved / clean
+            No unsaved changes
           </Badge>
         )}
 

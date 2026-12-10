@@ -463,16 +463,18 @@ function triggerBrowserDownload(content: string, filename: string, mime = "appli
 }
 
 export async function saveProjectFile(): Promise<void> {
-  const json = exportProjectJson();
-  const title = useProject.getState().projectTitle;
-  const fileName = `${sanitizeFileName(title)}.vocalizer`;
+  const snapshot = serializeProject();
+  const json = JSON.stringify(snapshot, null, 2);
+  const fileName = `${sanitizeFileName(snapshot.title).slice(0, 180)}.vocalizer`;
+  const comparable = (project: VocalizerProject) => JSON.stringify({ ...project, createdAt: "", updatedAt: "" });
+  const savedRevision = comparable(snapshot);
 
   try {
     const api = native();
     if (api) {
       const savedPath = await api.saveProject({ defaultName: fileName, json });
       if (!savedPath) return;
-      if (exportProjectJson() === json) useProject.getState().markSaved();
+      if (comparable(serializeProject()) === savedRevision) useProject.getState().markSaved();
       toast.success("Project saved", { description: savedPath });
     } else {
       triggerBrowserDownload(json, fileName, "application/json");

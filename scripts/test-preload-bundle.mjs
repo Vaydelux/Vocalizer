@@ -41,7 +41,7 @@ vm.runInNewContext(fs.readFileSync(bundle, "utf8"), {
 
 assert.equal(exposedName, "studio", "Preload must expose window.studio");
 assert.equal(exposedApi?.isNative, true);
-for (const key of ["systemInfo", "runInference", "inferenceStatus", "probeMetadata", "runFfmpeg", "stageRecording", "onInferenceProgress"]) {
+for (const key of ["systemInfo", "runInference", "inferenceStatus", "probeMetadata", "runFfmpeg", "stageRecording", "saveProject", "onInferenceProgress"]) {
   assert.equal(typeof exposedApi[key], "function", "Missing native bridge method: " + key);
 }
 console.log("PASS: sandbox preload exposes complete native studio bridge");

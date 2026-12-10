@@ -178,6 +178,7 @@ export interface StudioNativeApi {
   getPathForFile(file: File): string;
   openFiles(req?: OpenFilesRequest): Promise<string[]>;
   saveFile(req?: SaveFileRequest): Promise<string | null>;
+  saveProject(req: { defaultName: string; json: string }): Promise<string | null>;
   openDirectory(req?: { title?: string }): Promise<string | null>;
   probeMetadata(req: { path: string }): Promise<NativeAudioMeta>;
   runFfmpeg(op: FfmpegOp): Promise<FfmpegResult>;
