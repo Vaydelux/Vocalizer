@@ -55,8 +55,6 @@ def run_job_child(job_file: str) -> int:
                           "message": f"Cannot read job file: {e}"}), file=sys.stdout, flush=True)
         return 1
 
-    # Local imports keep parent startup fast.
-    from separator_service import SeparatorService
     from errors import WorkerError
 
     def emit(resp: dict[str, Any]) -> None:
@@ -69,8 +67,10 @@ def run_job_child(job_file: str) -> int:
             sys.exit(3)
 
     request_id = req["requestId"]
-    service = SeparatorService()
     try:
+        emit({"type":"progress","requestId":request_id,"progress":None,"stage":"Starting isolated inference job"})
+        from separator_service import SeparatorService
+        service = SeparatorService()
         stems, model_used, device_used, fallback_used = service.separate(
             model_id=req["modelId"],
             model_path=req["modelPath"],
@@ -131,6 +131,7 @@ class JobRunner:
         # crash the handler and leave the request unanswered (found by live
         # protocol testing in Phase 5.2).
         self.completed = False
+        self.terminal_response = False
         self.result_paths: set[str] = set()
         self._job_file: str | None = None
 
@@ -169,6 +170,7 @@ class JobRunner:
         self.request_id = req["requestId"]
         self.cancelled = False
         self.completed = False
+        self.terminal_response = False
         self.result_paths: set[str] = set()
         self.output_dir = req["outputDir"]
         self.input_basename = os.path.splitext(os.path.basename(req["inputPath"]))[0]
@@ -189,6 +191,7 @@ class JobRunner:
         )
         self.proc = subprocess.Popen(
             command,
+            stdin=subprocess.DEVNULL,
             stdout=subprocess.PIPE,
             # Inherit stderr: the child's diagnostics go straight to the app's
             # stderr. (A PIPE that is never drained would deadlock the child.)
@@ -278,6 +281,8 @@ class JobRunner:
                     continue
                 try:
                     msg = json.loads(line)
+                    if msg.get("type") in ("result", "error"):
+                        self.terminal_response = True
                     if msg.get("type") == "result":
                         for s in msg.get("stems", []):
                             self.result_paths.add(s.get("path", ""))
@@ -313,7 +318,7 @@ class JobRunner:
             # A failed job must not leave half-rendered stems behind, even when
             # the child reports a structured error and exits with code 1.
             self._cleanup_partial_outputs()
-        if code not in (0, 1):  # 0=success, 1=protocol error emitted by child
+        if not self.terminal_response and (code != 0 or not self.result_paths):
             with self.write_lock:
                 emit(ERROR_MSG(self.request_id or "?", "unknown", f"Inference worker process exited with code {code}."))
 
@@ -337,6 +342,8 @@ def handle_separate(req: dict[str, Any]) -> None:
     if err:
         emit(ERROR_MSG(req["requestId"], "unknown", err))
         return
+    with runner.write_lock:
+        emit({"type":"progress","requestId":req["requestId"],"progress":None,"stage":"Inference subprocess launched"})
     # Forward the child's output on a background thread; the stdin loop stays
     # responsive so `cancel` is processed immediately, even mid-inference.
     forwarder = threading.Thread(target=runner.forward_output, args=(emit,), daemon=True)

@@ -177,7 +177,7 @@ def _model_outputs(model, mixture, profile: RoformerProfile):
     return {labels[name]: result[0, index] for index, name in enumerate(profile.instruments)}
 
 
-def _render_windows(model, source, frames, profile: RoformerProfile, sinks, on_progress):
+def _render_windows(model, source, frames, profile: RoformerProfile, sinks, on_progress, *, predict=None, label="RoFormer"):
     """Rolling overlap-add; memory scales with model window, not song duration.
 
     Emit finalized frames before sliding to the next window. Each sink writes
@@ -186,6 +186,8 @@ def _render_windows(model, source, frames, profile: RoformerProfile, sinks, on_p
     import numpy as np
     chunk = profile.chunk_frames
     step = max(1, chunk // profile.overlap)
+    if predict is None:
+        predict = lambda mixture: _model_outputs(model, mixture, profile)
     starts = list(range(0, max(1, frames - chunk + 1), step))
     if not starts or starts[-1] + chunk < frames:
         starts.append(max(0, frames - chunk))
@@ -203,7 +205,7 @@ def _render_windows(model, source, frames, profile: RoformerProfile, sinks, on_p
         if len(data) != length * profile.channels * 4:
             raise WorkerError("inference-failed", "Decoded source changed during inference.")
         window[:, :length] = np.frombuffer(data, dtype="<f4").reshape(length, profile.channels).T
-        predicted = _model_outputs(model, window, profile)
+        predicted = predict(window)
         taper = np.ones(length, dtype=np.float32)
         if index > 0:
             fade = min(length, max(0, starts[index-1] + chunk - start))
@@ -232,7 +234,7 @@ def _render_windows(model, source, frames, profile: RoformerProfile, sinks, on_p
         weights[:chunk-emit] = weights[emit:].copy()
         weights[chunk-emit:] = 0
         written += emit
-        on_progress(0.05 + 0.80 * (index+1) / len(starts), f"RoFormer window {index+1}/{len(starts)}")
+        on_progress(0.05 + 0.80 * (index+1) / len(starts), f"{label} window {index+1}/{len(starts)}")
     if written != frames:
         raise WorkerError("inference-failed", "RoFormer emitted an incorrect sample count.")
     return peaks

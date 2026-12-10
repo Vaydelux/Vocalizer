@@ -312,6 +312,8 @@ jobs:
           & $env:LAS_FFMPEG_PATH -hide_banner -loglevel error -nostdin -n -f lavfi -i "sine=frequency=440:duration=6" -ac 2 -c:a pcm_s16le $inputFile
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           try {
+            python -u scripts/smoke-mdx-direct.py --exe inference-dist/windows-x64/inference-worker.exe --model $model --input $inputFile
+            if ($LASTEXITCODE -ne 0) { throw "Direct packaged MDX job failed" }
             python -u scripts/verify-separation.py --input $inputFile --out $outDir --model-path $model --worker-exe inference-dist/windows-x64/inference-worker.exe --ffprobe-path $env:LAS_FFPROBE_PATH --segment 256 --timeout 300
             if ($LASTEXITCODE -ne 0) { throw "Packaged MDX regression failed" }
           } finally {
