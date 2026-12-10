@@ -86,6 +86,18 @@ class CancelTests(unittest.TestCase):
             runner.finish(lambda *_: None)
             self.assertTrue(result.exists())
 
+    def test_child_exit_without_terminal_response_reports_failure(self):
+        runner = main.JobRunner()
+        runner.request_id = "lost-response"
+        class ExitedChild:
+            def wait(self): return 1
+        runner.proc = ExitedChild()
+        responses = []
+        runner.finish(responses.append)
+        self.assertEqual(len(responses), 1)
+        self.assertEqual(responses[0]["type"], "error")
+        self.assertEqual(responses[0]["requestId"], "lost-response")
+
     def test_no_active_job_returns_unknown(self):
         runner = FakeRunner(active=False)
         responses = []

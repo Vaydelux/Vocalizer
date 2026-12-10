@@ -120,6 +120,9 @@ jobs:
         timeout-minutes: 6
         run: |
           $ErrorActionPreference = "Stop"
+          # Advisory findings are evidence for the public release gate, not a
+          # native compilation failure. Handle native exit codes explicitly.
+          $PSNativeCommandUseErrorActionPreference = $false
           $auditDir = "reports/release-inventory"
           python scripts/audit-resolved-python.py "$auditDir/dependencies.json" "$auditDir/python-audit-requirements.txt"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
@@ -136,7 +139,14 @@ jobs:
           $jsExit = $LASTEXITCODE
           @{ pythonExit = $pythonExit; javascriptExit = $jsExit; note = "Nonzero exits, skipped packages or scanner errors require review; no public release approval." } | ConvertTo-Json | Set-Content -Encoding utf8 "$auditDir/audit-status.json"
           if ($pythonExit -ne 0 -or $jsExit -ne 0) { Write-Warning "Advisories or scanner errors require release disposition." }
+          # Require usable reports; do not hide a scanner failure as a clean audit.
+          python scripts/check-advisory-reports.py $auditDir
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          # Explicit exit prevents GitHub pwsh from propagating a stale Bun exit.
+          # A successful evidence step is NOT approval of public distribution.
+          exit 0
       - name: Upload resolved dependency inventory
+        if: ${{ always() }}
         uses: actions/upload-artifact@v4
         with:
           name: vocalizer-dependency-inventory-${{ github.sha }}
@@ -505,12 +515,12 @@ jobs:
             fi
             gh release edit "$tag" --repo "$GITHUB_REPOSITORY" \
               --target "$GITHUB_SHA" --draft --prerelease \
-              --notes "Unsigned Windows debug preview. Built from commit $GITHUB_SHA, Actions run $GITHUB_RUN_ID. Portable folder ZIP and unsigned NSIS setup. No bundled model weights. Clean-Windows GUI, real microphone, and real ONNX inference not yet accepted. Do not publish before licensing and runtime gates pass."
+              --notes "Unsigned Windows internal preview. Built from commit $GITHUB_SHA, Actions run $GITHUB_RUN_ID. Portable ZIP and unsigned NSIS setup; no bundled model weights. Advisory findings, clean-Windows GUI, real microphone, real-song acceptance and licensing require release disposition. DO NOT publish before all public release gates pass."
           else
             gh release create "$tag" --repo "$GITHUB_REPOSITORY" \
               --target "$GITHUB_SHA" --title "Vocalizer $BUILD_DATE Windows Debug" \
               --draft --prerelease \
-              --notes "Unsigned Windows debug preview. Built from commit $GITHUB_SHA, Actions run $GITHUB_RUN_ID. Portable folder ZIP and unsigned NSIS setup. No bundled model weights. Clean-Windows GUI, real microphone, and real ONNX inference not yet accepted. Do not publish before licensing and runtime gates pass."
+              --notes "Unsigned Windows internal preview. Built from commit $GITHUB_SHA, Actions run $GITHUB_RUN_ID. Portable ZIP and unsigned NSIS setup; no bundled model weights. Advisory findings, clean-Windows GUI, real microphone, real-song acceptance and licensing require release disposition. DO NOT publish before all public release gates pass."
           fi
           gh release upload "$tag" release-files/* --repo "$GITHUB_REPOSITORY" --clobber
 
