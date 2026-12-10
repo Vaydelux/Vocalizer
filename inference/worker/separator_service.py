@@ -14,6 +14,7 @@ from errors import WorkerError
 from audio_validation import verify_audio_file
 from local_model import require_local_mdx_model
 from inference_profiles import resolve_profile
+from mdx_offline import load_offline_metadata, offline_separator_class
 from stem_mapping import match_stems
 from audio_encoding_options import require_mp3_bitrate
 
@@ -82,7 +83,14 @@ class SeparatorService:
             from audio_separator.separator import Separator as ASeparator
         except ImportError as exc:
             raise WorkerError("architecture-unsupported", "MDX-Net CPU runtime dependency is missing.") from exc
+        metadata = load_offline_metadata(verified_model)
         preset = resolve_profile(profile, segment_size)
+        # Keep CPU ONNX execution on the model-native dimensions. The former
+        # 128-frame conversion path could trigger unbounded PyTorch conversion.
+        preset["segment_size"] = 2 ** metadata["mdx_dim_t_set"]
+        if profile == "low-memory":
+            preset["overlap"] = 0.1
+        OfflineSeparator = offline_separator_class(ASeparator, verified_model, metadata)
         os.makedirs(output_dir, exist_ok=True)
 
         on_progress(None, "Preparing")
@@ -90,7 +98,8 @@ class SeparatorService:
         cache_key = ":".join((architecture, str(verified_model), output_dir, output_format, str(preset["segment_size"]), str(preset["overlap"]),
                               str(mp3_bitrate) if output_format == "mp3" else "lossless"))
         if cache_key not in self._separators:
-            sep = ASeparator(
+            on_progress(None, "Loading verified local MDX model")
+            sep = OfflineSeparator(
                 model_file_dir=str(verified_model.parent),
                 output_dir=output_dir,
                 output_format=output_format.upper() if output_format != "wav24" else "WAV",
@@ -108,7 +117,7 @@ class SeparatorService:
             self._separators[cache_key] = sep
         sep = self._separators[cache_key]
 
-        on_progress(None, "Loading model")
+        on_progress(None, "Local model loaded")
         # Indeterminate: audio-separator does not expose structured chunk/segment
         # progress, so a guessed fraction would be fabricated. The Electron UI
         # shows an indeterminate indicator for this stage.

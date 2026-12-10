@@ -120,6 +120,20 @@ jobs:
           path: reports/release-inventory/
           if-no-files-found: error
           retention-days: 30
+      - name: Prepare exact-hash offline MDX metadata
+        shell: pwsh
+        timeout-minutes: 5
+        run: |
+          $ErrorActionPreference = "Stop"
+          $model = Join-Path $env:RUNNER_TEMP "UVR-MDX-NET-Inst_HQ_5.onnx"
+          $catalog = Join-Path $env:RUNNER_TEMP "vocalizer-mdx-catalog.json"
+          curl.exe --fail --location --connect-timeout 20 --max-time 120 --retry 2 --retry-max-time 180 --output $model "https://github.com/TRvlvr/model_repo/releases/download/all_public_uvr_models/UVR-MDX-NET-Inst_HQ_5.onnx"
+          if ($LASTEXITCODE -ne 0) { throw "MDX fixture acquisition failed" }
+          curl.exe --fail --location --connect-timeout 20 --max-time 30 --output $catalog "https://raw.githubusercontent.com/TRvlvr/application_data/3826b05b570dbd4fbedbc807758803b35348ba1b/mdx_model_data/model_data_new.json"
+          if ($LASTEXITCODE -ne 0) { throw "Pinned MDX metadata acquisition failed" }
+          python -u scripts/prepare-mdx-metadata.py --model $model --catalog $catalog --output inference/worker/mdx-verified-metadata.json
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Remove-Item -LiteralPath $catalog -Force
       - name: Package isolated Windows worker
         shell: pwsh
         run: |
@@ -260,7 +274,7 @@ jobs:
           $model = Join-Path $env:RUNNER_TEMP "UVR-MDX-NET-Inst_HQ_5.onnx"
           $inputFile = Join-Path $env:RUNNER_TEMP "vocalizer-mdx-security-input.wav"
           $outDir = Join-Path $env:RUNNER_TEMP "vocalizer-mdx-security-output"
-          Invoke-WebRequest "https://github.com/TRvlvr/model_repo/releases/download/all_public_uvr_models/UVR-MDX-NET-Inst_HQ_5.onnx" -OutFile $model
+          if (!(Test-Path -LiteralPath $model -PathType Leaf)) { throw "Prepared MDX fixture is missing" }
           if ((Get-FileHash $model -Algorithm SHA256).Hash.ToLowerInvariant() -ne "811cb24095d865763752310848b7ec86aeede0626cb05749ab35350e46897000") { throw "MDX checkpoint checksum mismatch" }
           $env:LAS_FFMPEG_PATH = (Resolve-Path resources/binaries/ffmpeg.exe).Path
           $env:LAS_FFPROBE_PATH = (Resolve-Path resources/binaries/ffprobe.exe).Path
@@ -268,7 +282,7 @@ jobs:
           & $env:LAS_FFMPEG_PATH -hide_banner -loglevel error -nostdin -n -f lavfi -i "sine=frequency=440:duration=6" -ac 2 -c:a pcm_s16le $inputFile
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           try {
-            python scripts/verify-separation.py --input $inputFile --out $outDir --model-path $model --worker-exe inference-dist/windows-x64/inference-worker.exe --ffprobe-path $env:LAS_FFPROBE_PATH --segment 128
+            python -u scripts/verify-separation.py --input $inputFile --out $outDir --model-path $model --worker-exe inference-dist/windows-x64/inference-worker.exe --ffprobe-path $env:LAS_FFPROBE_PATH --segment 256 --timeout 300
             if ($LASTEXITCODE -ne 0) { throw "Packaged MDX regression failed" }
           } finally {
             Remove-Item -LiteralPath $model -Force -ErrorAction SilentlyContinue

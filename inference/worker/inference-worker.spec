@@ -17,7 +17,7 @@
 
 import json
 import os
-from PyInstaller.utils.hooks import collect_data_files, collect_dynamic_libs
+from PyInstaller.utils.hooks import collect_data_files, collect_dynamic_libs, copy_metadata
 
 block_cipher = None
 
@@ -26,6 +26,8 @@ datas = [
 ]
 datas += collect_data_files("onnxruntime")
 datas += collect_data_files("audio_separator")
+datas += copy_metadata("audio-separator")
+datas += [(os.path.join(SPECPATH, "mdx-verified-metadata.json"), ".")]
 datas += collect_data_files("demucs")
 datas += collect_data_files("bs_roformer")
 # MSST architecture is MIT-licensed and locally vendored. Ship the license
