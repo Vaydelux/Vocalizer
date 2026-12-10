@@ -97,6 +97,9 @@ export function CommandPalette({ open, onOpenChange, onTriggerOpenFile }: Comman
         <CommandEmpty>No results found.</CommandEmpty>
 
         <CommandGroup heading="Project">
+          <CommandItem onSelect={() => { void saveProjectFile(true); onOpenChange(false); }}>
+            Save project as… (Ctrl+Shift+S)
+          </CommandItem>
           <CommandItem onSelect={handleSave}>
             <Save className="mr-2 h-4 w-4" />
             <span>Save Project (.vocalizer)</span>

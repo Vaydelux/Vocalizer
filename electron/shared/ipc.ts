@@ -69,6 +69,7 @@ export type SaveFileResponse = string | null;
 export const projectSaveRequestSchema = z.object({
   defaultName: z.string().min(1).max(200).regex(/^[^\\/:*?"<>|]+\.vocalizer$/i),
   json: z.string().min(1).max(5 * 1024 * 1024),
+  saveAs: z.boolean().optional(),
 });
 export type ProjectSaveRequest = z.infer<typeof projectSaveRequestSchema>;
 

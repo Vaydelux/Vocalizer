@@ -30,6 +30,7 @@ import {
   type NativeSettings,
 } from "../../shared/ipc";
 import { probeFile } from "../services/ffprobe";
+import { ProjectFileStore, readProjectIdentity } from "../services/project-file";
 import { generateNativeStemWaveform } from "../services/native-waveform";
 import { WaveformRequestCoordinator } from "../../shared/waveform-request";
 import { identifyNativeWaveformSource, nativeWaveformFingerprint, readNativeWaveformCache, writeNativeWaveformCache } from "../services/waveform-cache";
@@ -58,6 +59,8 @@ import {
  * Other Electron windows, unexpected subframes and external origins cannot
  * access filesystem dialogs, media execution or worker process controls. */
 let getPrimaryWindow: (() => BrowserWindow | null) | null = null;
+const projectFiles = new ProjectFileStore();
+let projectSavePending = false;
 function assertSender(event: IpcMainInvokeEvent): WebContents {
   const expected = getPrimaryWindow?.();
   if (!expected || expected.isDestroyed() || event.sender !== expected.webContents ||
@@ -263,25 +266,24 @@ export function registerIpcHandlers(getMainWindow: () => BrowserWindow | null): 
   ipcMain.handle(IPC.PROJECT_SAVE, async (event, raw) => {
     assertSender(event);
     const req = projectSaveRequestSchema.parse(raw);
-    if (Buffer.byteLength(req.json, "utf8") > 5 * 1024 * 1024) throw new Error("Project exceeds 5 MiB.");
-    const data = JSON.parse(req.json);
-    if (data === null || typeof data !== "object" || Array.isArray(data)) throw new Error("Invalid project metadata.");
-    const result = await dialog.showSaveDialog({ title: "Save project as a new file", defaultPath: req.defaultName, filters: [{ name: "Vocalizer project", extensions: ["vocalizer"] }] });
-    if (result.canceled || !result.filePath) return null;
-    const destination = result.filePath;
-    if (!path.isAbsolute(destination) || path.extname(destination).toLowerCase() !== ".vocalizer") throw new Error("Select a .vocalizer project destination.");
-    // Never replace an existing file, even if the native dialog offered overwrite.
-    const handle = await fs.promises.open(destination, "wx");
+    const projectId = readProjectIdentity(req.json);
+    if (projectSavePending) throw new Error("Another project save is in progress.");
+    projectSavePending = true;
     try {
-      await handle.writeFile(req.json, "utf8");
-      await handle.sync();
-      await handle.close();
-    } catch (error) {
-      await handle.close().catch(() => {});
-      await fs.promises.unlink(destination).catch(() => {});
-      throw error;
+      if (!req.saveAs) {
+        const saved = projectFiles.saveKnown(projectId, req.json);
+        if (saved) return saved;
+      }
+      const result = await dialog.showSaveDialog({
+        title: "Save project as a new file",
+        defaultPath: req.defaultName,
+        filters: [{ name: "Vocalizer project", extensions: ["vocalizer"] }],
+      });
+      if (result.canceled || !result.filePath) return null;
+      return projectFiles.saveNew(result.filePath, req.json);
+    } finally {
+      projectSavePending = false;
     }
-    return destination;
   });
 
   ipcMain.handle(IPC.DIALOG_OPEN_DIRECTORY, async (event, raw) => {

@@ -462,17 +462,20 @@ function triggerBrowserDownload(content: string, filename: string, mime = "appli
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-export async function saveProjectFile(): Promise<void> {
+let projectSavePending = false;
+export async function saveProjectFile(saveAs = false): Promise<void> {
+  if (projectSavePending) return;
   const snapshot = serializeProject();
   const json = JSON.stringify(snapshot, null, 2);
   const fileName = `${sanitizeFileName(snapshot.title).slice(0, 180)}.vocalizer`;
   const comparable = (project: VocalizerProject) => JSON.stringify({ ...project, createdAt: "", updatedAt: "" });
   const savedRevision = comparable(snapshot);
 
+  projectSavePending = true;
   try {
     const api = native();
     if (api) {
-      const savedPath = await api.saveProject({ defaultName: fileName, json });
+      const savedPath = await api.saveProject({ defaultName: fileName, json, saveAs });
       if (!savedPath) return;
       if (comparable(serializeProject()) === savedRevision) useProject.getState().markSaved();
       toast.success("Project saved", { description: savedPath });
@@ -482,6 +485,8 @@ export async function saveProjectFile(): Promise<void> {
     }
   } catch (error) {
     toast.error("Project not saved", { description: error instanceof Error ? error.message : "Choose a new writable project filename." });
+  } finally {
+    projectSavePending = false;
   }
 }
 

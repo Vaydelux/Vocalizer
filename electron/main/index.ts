@@ -108,7 +108,7 @@ function createWindow(): void {
   });
   window.webContents.session.setPermissionRequestHandler((contents, permission, callback, details) => {
     const trusted = contents === window.webContents && isTrustedUrl(details.requestingUrl) && details.isMainFrame === true;
-    callback(trusted && (permission === "clipboard-sanitized-write" || (permission === "media" && details.mediaTypes?.length === 1 && details.mediaTypes[0] === "audio")));
+    callback(trusted && (permission === "clipboard-sanitized-write" || (permission === "media" && "mediaTypes" in details && details.mediaTypes?.length === 1 && details.mediaTypes[0] === "audio")));
   });
   window.on("closed", () => {
     if (mainWindow === window) mainWindow = null;

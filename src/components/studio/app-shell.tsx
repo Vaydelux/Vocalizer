@@ -134,7 +134,6 @@ export function AppShell() {
             onClick={() => setMobileNavOpen(true)}>
             <Menu className="h-5 w-5" aria-hidden />
           </Button>
-          {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src="/logo.svg" alt="" width={28} height={28} />
           <span className="text-sm font-semibold">Vocalizer</span>
           <span className="ml-auto truncate text-xs text-muted-foreground" aria-label={`Current view: ${activeView}`}>

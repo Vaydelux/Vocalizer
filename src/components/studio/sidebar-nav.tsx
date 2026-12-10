@@ -68,7 +68,6 @@ export function SidebarNav({ mobile = false, onNavigate }: { mobile?: boolean; o
         {/* Brand */}
         <div className={cn("flex h-14 shrink-0 items-center gap-2.5 border-b border-border px-3", collapsed && "justify-center px-2")}>
           <div className="flex h-9 w-9 shrink-0 items-center justify-center">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
             <img src="/logo.svg" alt="" width={36} height={36} />
           </div>
           {!collapsed && (

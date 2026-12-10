@@ -85,7 +85,7 @@ export function ProjectBar() {
     }
   }), []);
 
-  // Global Ctrl+K / Cmd+K and Ctrl+S / Cmd+S listeners
+  // Ctrl+S saves the current revision; Ctrl+Shift+S creates a new file.
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
@@ -93,7 +93,7 @@ export function ProjectBar() {
         setPaletteOpen((prev) => !prev);
       } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") {
         e.preventDefault();
-        void saveProjectFile();
+        void saveProjectFile(e.shiftKey);
       } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "o") {
         e.preventDefault();
         fileInputRef.current?.click();
