@@ -18,6 +18,8 @@
 import json
 import os
 from PyInstaller.utils.hooks import collect_data_files, collect_dynamic_libs, copy_metadata
+from importlib import metadata
+from pathlib import Path
 
 block_cipher = None
 
@@ -28,6 +30,20 @@ datas += collect_data_files("onnxruntime")
 datas += collect_data_files("audio_separator")
 datas += copy_metadata("audio-separator")
 datas += [(os.path.join(SPECPATH, "mdx-verified-metadata.json"), ".")]
+# Retain actual license/notice files supplied by installed Python distributions.
+# Inventory includes build dependencies; this is not redistribution clearance.
+for dist in metadata.distributions():
+    name = dist.metadata.get("Name", "unknown")
+    safe_name = "".join(c if c.isalnum() or c in "._-" else "_" for c in name)
+    for item in dist.files or []:
+        parts = Path(str(item)).parts
+        if not parts or any(p in ("..", ".") for p in parts) or Path(str(item)).is_absolute():
+            continue
+        if not any(p.lower().startswith(("license", "licence", "copying", "notice")) for p in parts):
+            continue
+        actual = Path(dist.locate_file(item))
+        if actual.is_file() and actual.stat().st_size <= 8 * 1024 * 1024:
+            datas.append((str(actual), os.path.join("licenses", "python", safe_name, *parts[:-1])))
 datas += collect_data_files("demucs")
 datas += collect_data_files("bs_roformer")
 # MSST architecture is MIT-licensed and locally vendored. Ship the license

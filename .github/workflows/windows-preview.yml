@@ -22,7 +22,9 @@ permissions:
 # A new release-branch revision supersedes older unsigned preview builds.
 concurrency:
   group: windows-preview-${{ github.ref }}
-  cancel-in-progress: true
+  # Preserve an already running Windows qualification on PR #44; a newer
+  # revision queues without destroying completed native test evidence.
+  cancel-in-progress: ${{ github.event_name != 'pull_request' }}
 
 jobs:
   preview:
@@ -113,6 +115,27 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           Copy-Item bun.lock reports/release-inventory/bun.lock
           Copy-Item inference/requirements/cpu.txt reports/release-inventory/cpu-requirements.txt
+      - name: Audit exact resolved Python and JavaScript dependencies
+        shell: pwsh
+        timeout-minutes: 6
+        run: |
+          $ErrorActionPreference = "Stop"
+          $auditDir = "reports/release-inventory"
+          python scripts/audit-resolved-python.py "$auditDir/dependencies.json" "$auditDir/python-audit-requirements.txt"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          # Audit tooling runs in a separate environment and is never frozen into the worker.
+          $venv = Join-Path $env:RUNNER_TEMP "vocalizer-audit-venv"
+          python -m venv $venv
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $auditPython = Join-Path $venv "Scripts/python.exe"
+          & $auditPython -m pip install --disable-pip-version-check pip-audit
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & $auditPython -m pip_audit --no-deps --disable-pip --requirement "$auditDir/python-audit-requirements.txt" --format json --output "$auditDir/python-advisories.json" --timeout 15
+          $pythonExit = $LASTEXITCODE
+          bun audit --json 1> "$auditDir/javascript-advisories.json" 2> "$auditDir/javascript-audit-stderr.txt"
+          $jsExit = $LASTEXITCODE
+          @{ pythonExit = $pythonExit; javascriptExit = $jsExit; note = "Nonzero exits, skipped packages or scanner errors require review; no public release approval." } | ConvertTo-Json | Set-Content -Encoding utf8 "$auditDir/audit-status.json"
+          if ($pythonExit -ne 0 -or $jsExit -ne 0) { Write-Warning "Advisories or scanner errors require release disposition." }
       - name: Upload resolved dependency inventory
         uses: actions/upload-artifact@v4
         with:
@@ -213,6 +236,13 @@ jobs:
           path: reports/ffmpeg-provenance/
           if-no-files-found: error
           retention-days: 30
+      - name: Stage FFmpeg binary notices and provenance
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          New-Item -ItemType Directory -Force resources/binaries/notices | Out-Null
+          Copy-Item reports/ffmpeg-provenance/* resources/binaries/notices/
+          Copy-Item docs/FFMPEG_DISTRIBUTION.md resources/binaries/notices/FFMPEG_DISTRIBUTION.md
       - name: Verify RoFormer shared-gain 24-bit PCM stem balance
         shell: pwsh
         run: |
@@ -405,6 +435,20 @@ jobs:
         shell: pwsh
         timeout-minutes: 15
         run: ./scripts/smoke-windows-installer.ps1
+      - name: Record release checksums
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $items = Get-ChildItem release -File | Where-Object { $_.Name -like "Vocalizer-$env:BUILD_DATE-Windows-x64-*" }
+          if ($items.Count -lt 1) { throw "No release assets to hash" }
+          $items | Sort-Object Name | ForEach-Object { "$((Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant())  $($_.Name)" } | Set-Content -Encoding ascii release/SHA256SUMS.txt
+      - name: Upload release checksums
+        uses: actions/upload-artifact@v4
+        with:
+          name: vocalizer-release-checksums
+          path: release/SHA256SUMS.txt
+          if-no-files-found: error
+          retention-days: 14
       - name: Upload dated setup
         if: ${{ steps.build_date.outputs.include_setup == 'true' }}
         uses: actions/upload-artifact@v4
@@ -435,6 +479,11 @@ jobs:
         uses: actions/download-artifact@v4
         with:
           name: Vocalizer-${{ env.BUILD_DATE }}-Windows-x64-Setup
+          path: release-files
+      - name: Download release checksums
+        uses: actions/download-artifact@v4
+        with:
+          name: vocalizer-release-checksums
           path: release-files
       - name: Create or update GitHub DRAFT prerelease
         env:

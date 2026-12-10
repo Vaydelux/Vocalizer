@@ -81,6 +81,10 @@ class Mp3StemBitrateTests(unittest.TestCase):
                     "audio_separator.separator": fake_module,
                 }),
                 patch("separator_service.require_local_mdx_model", return_value=model),
+                patch("separator_service.load_offline_metadata", return_value={
+                    "compensate": 1.0, "mdx_dim_f_set": 2048, "mdx_dim_t_set": 8,
+                    "mdx_n_fft_scale_set": 6144, "primary_stem": "Instrumental",
+                }),
                 patch("separator_service.match_stems", return_value=["Vocals", "Instrumental"]),
                 patch("separator_service.verify_audio_file", return_value=None),
             ):
@@ -98,6 +102,8 @@ class Mp3StemBitrateTests(unittest.TestCase):
             self.assertEqual([instance.options["output_bitrate"]
                               for instance in FakeSeparator.instances], ["128k", "320k"])
             self.assertEqual(len(service._separators), 2)
+            self.assertTrue(all(instance.options["mdx_params"]["segment_size"] == 256
+                                for instance in FakeSeparator.instances))
 
 
 if __name__ == "__main__":

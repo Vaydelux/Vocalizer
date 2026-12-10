@@ -62,3 +62,6 @@ local-*
 .claude
 .z-ai-config
 /skills/
+
+# Generated exact-model metadata (not checkpoint weights).
+inference/worker/mdx-verified-metadata.json
