@@ -1,0 +1,10 @@
+import assert from "node:assert/strict";
+import { inspectModelFiles, MAX_INSPECTION_HASH_BYTES } from "../src/lib/studio/inspect";
+const large = { name: "model.safetensors", size: MAX_INSPECTION_HASH_BYTES + 1, arrayBuffer: () => { throw new Error("Large model must not be read"); } } as unknown as File;
+const result = await inspectModelFiles(large);
+assert.equal(result.ok, true);
+assert.equal(result.sha256, null);
+assert.ok(result.issues.some(issue => issue.includes("64 MiB")));
+assert.ok(result.verdict.includes("Stem Splitter"));
+assert.ok(!result.verdict.includes("none has a bundled runtime"));
+console.log("PASS: bounded model inspection and truthful local inference guidance");

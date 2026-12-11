@@ -15,7 +15,8 @@ for (const id of views) {
     assert.ok(control.label.trim() && control.description.length > 20, `Incomplete tooltip for ${id}`);
   }
 }
-assert.equal(HELP_BY_ID.splitter.availability, "Not implemented");
+assert.equal(HELP_BY_ID.splitter.availability, "Requires a user-provided AI model");
+assert.ok(HELP_BY_ID.splitter.steps.some(step => step.includes("config.yaml")));
 assert.equal(HELP_BY_ID.models.availability, "Metadata only");
 assert.equal(HELP_BY_ID.remover.availability, "Requires a user-provided AI model");
 assert.ok(HELP_BY_ID.home.caution?.includes("not a persistent project"));

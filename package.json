@@ -16,7 +16,7 @@
     "electron:build-renderer": "node scripts/build-renderer.mjs",
     "dist:win": "npm run electron:build-renderer && npm run electron:compile && npm run electron:stage && electron-builder --config electron-builder.yml --win --x64 --publish never",
     "dist:win:debug": "npm run electron:build-renderer && npm run electron:compile && npm run electron:stage && electron-builder --config electron-builder.yml --win --x64 --dir --publish never",
-    "test": "bun test tests/unit/",
+    "test": "bun test tests/unit/ && bun scripts/test-model-inspection.ts",
     "test:watch": "bun test --watch tests/unit/",
     "electron:stage": "node scripts/stage-desktop-app.mjs"
   },
