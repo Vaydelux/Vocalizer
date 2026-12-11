@@ -6,7 +6,11 @@ This is the user-side setup and release-readiness guide for [Vocalizer](https://
 
 > **Fast path:** You do **not** need Python, Node, Bun, CUDA, FFmpeg, PyInstaller or Visual Studio to run the already-built unpacked debug application. They are developer/build tools, not end-user installation requirements. The compatible AI model checkpoint is **not bundled**; you supply it separately to run real separation.
 
-## 1. You only want to run Vocalizer (no installation)
+## 1. Run the standalone Windows installer (recommended)
+
+Use [the EXE and model setup guide](VOCAL_EXTRACTION_SETUP.md). The standalone Setup.exe is in the latest qualified main draft release; no ZIP extraction or local source build required. For users who specifically want portable debugging, the older ZIP instructions follow.
+
+### Portable alternative (no installation)
 
 Read [Quick Help](QUICK_HELP.md) for step-by-step control explanations in the new **Quick Help** sidebar workspace.
 
@@ -41,7 +45,7 @@ Get-Item 'C:\Models\UVR-MDX-NET-Inst_HQ_5.onnx' | Select-Object Name, Length
 (Get-FileHash 'C:\Models\UVR-MDX-NET-Inst_HQ_5.onnx' -Algorithm SHA256).Hash
 ```
 
-Only this verified MDX-Net two-stem CPU path is in the current release acceptance scope. **Do not claim that packaged Demucs/RoFormer, CUDA or DirectML are verified.** 16 GB+ system RAM is a useful testing target, but not an established minimum.
+Packaged MDX and HTDemucs CPU inference and synthetic RoFormer checkpoint inference passed Windows CI. Exact user-supplied RoFormer models and real-song quality still require local testing. CUDA and DirectML remain unavailable. 16 GB+ system RAM is a useful testing target, but not an established minimum.
 
 ## 3. Developer tools — optional if you're only testing the EXE
 
@@ -91,7 +95,7 @@ For a full local Windows distribution, package the frozen worker into `inference
 
 ### Optional standalone real CPU inference verification
 
-Python is a test driver here, not an end-user requirement. The current `scripts/verify-separation.py` invokes FFprobe from `PATH` despite accepting `--ffprobe-path`, so prepend the bundled directory:
+Python is a test driver here, not an end-user requirement. Pass the bundled FFprobe path or prepend its directory to PATH:
 
 ```powershell
 $env:PATH = "C:\Vocalizer-Debug\resources\binaries;$env:PATH"

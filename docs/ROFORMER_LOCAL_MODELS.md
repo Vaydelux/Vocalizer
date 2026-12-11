@@ -4,6 +4,8 @@ This feature is designed for **existing local** `model.safetensors` and
 `config.yaml` pairs. The model files are not part of Vocalizer's repository,
 the Windows debug ZIP, or any model-download feature. They are never uploaded.
 
+For the exact installer, cloned-model path, UI controls and first vocal extraction, see [the step-by-step setup guide](VOCAL_EXTRACTION_SETUP.md).
+
 ## Model folder layout
 
 Keep the directory structure unchanged:
@@ -27,7 +29,7 @@ local/
     └── ...other locally downloaded variants
 ```
 
-## Use with the Windows debug build
+## Use with the installed Windows desktop build
 
 1. Import a **legally usable track (15 minutes maximum, 256 MiB maximum)** in Home.
 2. Open **Stem Splitter**. The default model choice is local Mel-Band RoFormer

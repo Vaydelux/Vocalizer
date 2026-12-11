@@ -68,3 +68,11 @@ inference/worker/mdx-verified-metadata.json
 
 # Generated minimal desktop runtime staging directory.
 /desktop-stage/
+
+# User-owned local checkpoint collections (never stage these in Git).
+/local-models/
+*.safetensors
+*.onnx
+*.pth
+*.ckpt
+*.th
