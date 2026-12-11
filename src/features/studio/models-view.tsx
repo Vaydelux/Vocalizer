@@ -8,8 +8,8 @@
  * E. Model storage (real disk usage from manifest file sizes) ·
  * F. Future catalog (honestly disabled — no fabricated downloads).
  *
- * No inference is ever enabled in this build. A "recognized" model file is
- * registered as metadata only; the resolver always reports runtime-unavailable.
+ * This registry is metadata-only. Actual local CPU inference is available
+ * through the explicit checkpoint pickers in Splitter and Remover.
  */
 
 import { useRef, useState } from "react";
@@ -45,10 +45,12 @@ import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useModels } from "@/lib/studio/store-models";
 import { useSettings } from "@/lib/studio/store-settings";
+import { useUi } from "@/lib/studio/store-ui";
 import { formatBytes } from "@/lib/studio/format";
 import type { ModelInspectionResult } from "@/lib/studio/types";
 
 export function ModelsView() {
+  const setView = useUi((s) => s.setView);
   const adapters = useModels((s) => s.adapters);
   const builtin = useModels((s) => s.builtin);
   const userModels = useModels((s) => s.userModels);
@@ -80,7 +82,7 @@ export function ModelsView() {
     const result = validateAndRegister(raw);
     if (result.ok) {
       toast.success("Manifest valid — registered as metadata", {
-        description: "Inference remains unavailable: no compatible runtime in this build.",
+        description: "Registration does not attach a runnable checkpoint. Choose the actual model in Splitter or Remover.",
       });
     } else {
       toast.error(`Manifest rejected — ${result.issues.length} issue(s)`);
@@ -144,7 +146,7 @@ export function ModelsView() {
     const result = validateAndRegister(json);
     if (result.ok) {
       toast.success("Registered as metadata", {
-        description: "Inference stays unavailable — no runtime is bundled.",
+        description: "Metadata saved only. Open Splitter or Remover to select a local checkpoint.",
       });
     } else {
       toast.error(`Registration rejected — ${result.issues.length} issue(s)`);
@@ -160,9 +162,20 @@ export function ModelsView() {
     <div>
       <PageHeader
         title="Model Manager"
-        description="Inspect and register model metadata for future integration. Current real two-stem CPU inference uses the separate, checksum-verified checkpoint picker in Remover; model registrations here are not executable."
+        description="Use the local checkpoint pickers to extract vocals or split stems. Inspection below is optional metadata, not model installation."
       />
 
+      <Card className="mb-4">
+        <CardHeader className="pb-2"><CardTitle className="text-sm">Use a local model</CardTitle></CardHeader>
+        <CardContent className="space-y-3">
+          <p className="text-sm text-muted-foreground">RoFormer and HTDemucs run through Splitter; MDX-Net runs through Remover or Splitter. Select a local checkpoint after importing audio. No registration is required. CPU only; model compatibility is checked when the job starts.</p>
+          <div className="flex flex-wrap gap-2">
+            <Button onClick={() => setView("splitter")}>Open Stem Splitter</Button>
+            <Button variant="outline" onClick={() => setView("remover")}>Open Vocal Remover</Button>
+          </div>
+          <p className="text-xs text-muted-foreground">For RoFormer, keep model.safetensors and config.yaml together in the original folder. Do not copy or inspect multi-gigabyte weights just to run inference.</p>
+        </CardContent>
+      </Card>
       {/* A. Built-in model */}
       <Card className="mb-4">
         <CardHeader className="pb-2">
@@ -206,7 +219,7 @@ export function ModelsView() {
           {userModels.length === 0 ? (
             <p className="py-6 text-center text-sm text-muted-foreground">
               No user models registered. Inspect a local file below or validate a manifest to register one as
-              metadata — inference stays unavailable until a compatible runtime ships.
+              metadata — actual local inference uses the dedicated checkpoint pickers.
             </p>
           ) : (
             <div className="studio-scroll max-h-80 overflow-y-auto">
@@ -235,7 +248,7 @@ export function ModelsView() {
                           <TableCell className="text-xs">{m.manifest.supportedStems.join(", ")}</TableCell>
                           <TableCell>
                             <Badge variant="outline" className="border-amber-500/40 text-amber-600 dark:text-amber-400">
-                              Registered · inference unavailable
+                              Metadata only · select in tool
                             </Badge>
                           </TableCell>
                           <TableCell>
@@ -317,11 +330,12 @@ export function ModelsView() {
               <input
                 ref={modelFileRef}
                 type="file"
+                disabled={inspecting}
                 accept=".onnx,.pth,.pt,.ckpt,.safetensors"
                 className="sr-only"
                 onChange={(e) => {
                   const f = e.target.files?.[0];
-                  if (f) setPrimaryFile(f);
+                  if (f) { setPrimaryFile(f); setInspection(null); }
                   e.target.value = "";
                 }}
               />
@@ -334,12 +348,13 @@ export function ModelsView() {
               <input
                 ref={configFileRef}
                 type="file"
+                disabled={inspecting}
                 accept=".yaml,.yml,.json"
                 multiple
                 className="sr-only"
                 onChange={(e) => {
                   const files = Array.from(e.target.files ?? []);
-                  if (files.length > 0) setConfigFiles(files);
+                  if (files.length > 0) { setConfigFiles(files); setInspection(null); }
                   e.target.value = "";
                 }}
               />
@@ -385,19 +400,19 @@ export function ModelsView() {
                   size="sm"
                   variant="secondary"
                   onClick={registerInspected}
-                  disabled={!inspection.ok}
+                  disabled={!inspection.ok || inspecting}
                   className="gap-1.5"
                 >
                   <CircleCheck className="h-3.5 w-3.5" aria-hidden /> Register as metadata
                 </Button>
                 <span className="text-[11px] text-muted-foreground">
-                  Metadata only — inference is never enabled from an import.
+                  Metadata only — use the actual checkpoint picker in Splitter or Remover.
                 </span>
               </div>
             </div>
           )}
-          <CapabilityBanner tone="unavailable" title="Imports never execute">
-            Inspected files are hashed and recognized, never deserialized or run. Untrusted PyTorch
+          <CapabilityBanner tone="unavailable" title="Inspection does not run models">
+            Inspected files are recognized; small files may be hashed. They are never deserialized or run here. Untrusted PyTorch
             checkpoints are not pickle-loaded; unknown safetensors files are not loaded as runnable models;
             no Python scripts are accepted as adapters.
           </CapabilityBanner>

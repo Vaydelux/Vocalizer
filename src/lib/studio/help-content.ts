@@ -162,19 +162,20 @@ export const HELP_ENTRIES: HelpEntry[] = [
     ],caution:"MDX-Net two-stem, HTDemucs four-stem and compatible local RoFormer CPU models are available. GPU modes are not enabled. Real checkpoint compatibility and separation quality require listening and reference tests."
   },
   {
-    id:"splitter",title:"Multi-stem Splitter",availability:"Not implemented",summary:"Shows future stem layouts only. Four- or six-stem inference is NOT executable.",
-    steps:["Review the model metadata to understand supported stem names.","Use Remover for the currently implemented two-stem CPU path.","Do not expect four/six exported stem files from this page."],
+    id:"splitter",title:"Multi-stem Splitter",availability:"Requires a user-provided AI model",summary:"Run supported local MDX-Net, HTDemucs and RoFormer CPU separation.",
+    steps:["Import a short audio sample in Home and select it in Splitter.","Choose Mel-Band RoFormer — Local Vocals or the matching architecture and stem preset.","Browse for model.safetensors with its sibling config.yaml, or the exact supported ONNX/HTDemucs checkpoint.","Select CPU Only, retain all required stems, and start separation into a new writable folder.","Watch Processing Queue and listen to actual output files; optionally route stems into Mixer."],
     controls:[
-      {label:"Track selector",description:"Choose a track for the proposed workflow; this does not start inference."},
-      {label:"Stem layout",description:"Displays supported stems from registered metadata, not installed runtime capability."},
-      {label:"Result slots",description:"Illustrative placeholders, not actual generated audio."},
-    ],caution:"No button on this page currently performs multi-stem AI separation."
+      {label:"Check runtime",description:"Checks native worker availability, not individual checkpoint compatibility."},
+      {label:"Browse",description:"Select a real local model file; no Model Manager registration is required."},
+      {label:"Target stems",description:"Keep the full supported stem set; two-stem extraction creates vocals and instrumental."},
+      {label:"Quality Profile",description:"RoFormer retains the YAML chunk size and overlap; profiles do not reduce its parameter memory."},
+    ],caution:"CPU only; actual checkpoint compatibility is validated when inference starts. Test short clips before whole songs."
   },
   {
     id:"models",title:"Model Manager",availability:"Metadata only",summary:"Inspect and register manifests for future model integrations; registration does not enable inference.",
-    steps:["Use Remover → Choose local model file for today's real MDX two-stem workflow.","In Model Manager, inspect a checkpoint to view file metadata and hash.","Validate a manifest before registering it as metadata.","Treat Download and uninstalled adapters as unavailable; do not assume a registered model is usable."],
+    steps:["Open Stem Splitter to run a local RoFormer or HTDemucs checkpoint, or Remover for verified MDX.","Inspection and registration are optional metadata, not required for extraction.","Select the actual model in the processing tool and keep RoFormer config.yaml beside its weights.","Validate a manifest only when you need a metadata record; registration does not prove compatibility."],
     controls:[
-      {label:"Inspect model file",description:"Reads local file metadata/format and a real digest; it never executes untrusted model code."},
+      {label:"Inspect model file",description:"Reads local file metadata and optionally hashes files up to 64 MiB; it never executes model code."},
       {label:"Associated config files",description:"Optional model configuration metadata; does not automatically verify model-runtime compatibility."},
       {label:"Register inspected",description:"Creates a metadata entry only, not a working AI backend."},
       {label:"Validate manifest",description:"Checks the expected schema and declared attributes; not a substitute for checking model provenance."},
