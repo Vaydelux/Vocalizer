@@ -14,6 +14,7 @@ appId: io.vaydelux.vocalizer
 productName: Vocalizer
 copyright: Copyright (c) Vocalizer contributors
 directories:
+  app: desktop-stage
   output: release
   buildResources: electron/build
 # Electron entrypoint is declared in package.json ("main").
@@ -21,6 +22,9 @@ files:
   - out/**
   - electron/dist/**
   - package.json
+  - notices/**
+# Only the staged Zod runtime is a production dependency. No native npm rebuild.
+npmRebuild: false
 extraResources:
   - from: resources/binaries/
     to: binaries/
@@ -54,5 +58,5 @@ nsis:
   shortcutName: Vocalizer
   uninstallDisplayName: Vocalizer
   artifactName: ${productName}-${version}-${arch}-setup.${ext}
-# Code signing is a documented blocker (no cert in this environment).
-# Configure CSC_LINK / CSC_KEY_PASSWORD on a Windows build host before release.
+# Signing is opt-in via the trusted main workflow dispatch. Credentials stay
+# in WIN_CSC_LINK / WIN_CSC_KEY_PASSWORD secrets; no default signing costs.

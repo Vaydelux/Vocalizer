@@ -45,3 +45,5 @@ Every successful Windows workflow prepares a file with a stable UTC date naming 
 - `Vocalizer-YYYY-MM-DD-Windows-x64-Setup.exe` — optional unsigned NSIS installer, created on main pushes, manual draft-release builds, or when **include_installer** is enabled.
 
 From **Actions → Windows release candidate (debug + setup) → Run workflow**, choose **create_draft_release** only if you want GitHub to stage these files in a **draft pre-release**. A draft is intentionally not publicly released; verify binary provenance, model/FFmpeg licensing obligations, GUI operation and offline limitations before publishing it.
+
+Manual trusted `main` runs can opt in to certificate-based signing using `sign_windows` and configured `WIN_CSC_LINK` / `WIN_CSC_KEY_PASSWORD` secrets; otherwise artifacts remain unsigned. Package evidence includes measured sizes and signature status. Do not publish draft releases until all public release gates pass.

@@ -11,6 +11,10 @@ on:
         description: "Create/update a GitHub DRAFT prerelease (never auto-publish)"
         type: boolean
         default: false
+      sign_windows:
+        description: "Sign app and installer using configured Windows certificate (trusted main dispatch only)"
+        type: boolean
+        default: false
   pull_request:
     branches: [main]
   push:
@@ -33,7 +37,12 @@ jobs:
     outputs:
       build_date: ${{ steps.build_date.outputs.date }}
       include_setup: ${{ steps.build_date.outputs.include_setup }}
+      signed: ${{ steps.build_date.outputs.sign_windows }}
     steps:
+      - name: Restrict signing to trusted main dispatch
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.sign_windows && github.ref != 'refs/heads/main' }}
+        shell: pwsh
+        run: throw "Signing is restricted to the main branch."
       - uses: actions/checkout@v4
       - uses: oven-sh/setup-bun@v2
         with:
@@ -345,16 +354,27 @@ jobs:
         id: build_date
         shell: pwsh
         env:
-          INCLUDE_SETUP: ${{ github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/main') || (github.event_name == 'workflow_dispatch' && (inputs.include_installer || inputs.create_draft_release)) }}
+          INCLUDE_SETUP: ${{ github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/main') || (github.event_name == 'workflow_dispatch' && (inputs.include_installer || inputs.create_draft_release || inputs.sign_windows)) }}
+          SIGN_WINDOWS: ${{ github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.sign_windows }}
         run: |
           $date = (Get-Date).ToUniversalTime().ToString("yyyy-MM-dd")
           "BUILD_DATE=$date" >> $env:GITHUB_ENV
           "date=$date" >> $env:GITHUB_OUTPUT
           "include_setup=$env:INCLUDE_SETUP" >> $env:GITHUB_OUTPUT
+          "VOCALIZER_SIGN_WINDOWS=$env:SIGN_WINDOWS" >> $env:GITHUB_ENV
+          "sign_windows=$env:SIGN_WINDOWS" >> $env:GITHUB_OUTPUT
       - name: Build unpacked Windows debug executable
         shell: pwsh
+        env:
+          WIN_CSC_LINK: ${{ github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.sign_windows && secrets.WIN_CSC_LINK || '' }}
+          WIN_CSC_KEY_PASSWORD: ${{ github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.sign_windows && secrets.WIN_CSC_KEY_PASSWORD || '' }}
         run: |
-          bun run dist:win:debug
+          $signArgs = @()
+          if ($env:VOCALIZER_SIGN_WINDOWS -eq "true") {
+            if (!$env:WIN_CSC_LINK -or !$env:WIN_CSC_KEY_PASSWORD) { throw "Signing requested but certificate credentials are missing." }
+            $signArgs += "-c.forceCodeSigning=true"
+          }
+          bun run dist:win:debug @signArgs
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $root = "release/win-unpacked"
           $exe = Join-Path $root "Vocalizer.exe"
@@ -367,6 +387,10 @@ jobs:
           )) {
             if (!(Test-Path -LiteralPath $required -PathType Leaf)) { throw "Missing debug runtime file: $required" }
           }
+          if ($env:VOCALIZER_SIGN_WINDOWS -eq "true") {
+            $signature = Get-AuthenticodeSignature -LiteralPath $exe
+            if ($signature.Status -ne "Valid" -or !$signature.TimeStamperCertificate) { throw "Signed app must have a valid timestamped Authenticode signature." }
+          }
           @'
           @echo off
           cd /d "%~dp0"
@@ -378,7 +402,7 @@ jobs:
           Run "Run-Vocalizer-Debug.cmd" to open the app with developer tools,
           or double-click Vocalizer.exe to run normally.
           No installer is required. No default AI model weights are bundled.
-          This unsigned build has not completed Windows GUI/runtime acceptance.
+          See release signature evidence for signing status. Physical Windows acceptance remains required.
           '@ | Set-Content -Encoding UTF8 (Join-Path $root "README-DEBUG.txt")
           # Generate synthetic, original audio to verify a real native
           # Electron IPC -> FFmpeg trim -> FFprobe workflow.
@@ -405,6 +429,7 @@ jobs:
           if (Test-Path $stdout) { Get-Content $stdout | Select-Object -Last 40 }
           if (Test-Path $stderr) { Get-Content $stderr | Select-Object -Last 40 }
           if ($exitCode -ne 0) { throw "Packaged Electron startup smoke failed with exit code $exitCode" }
+          if (!(Select-String -LiteralPath $stdout -Pattern "^SMOKE_PASS " -Quiet)) { throw "Missing packaged smoke completion sentinel" }
           Write-Host "Packaged Electron startup smoke PASSED"
           $name = "Vocalizer-$env:BUILD_DATE-Windows-x64-Debug"
           $zip = Join-Path "release" "$name.zip"
@@ -432,21 +457,41 @@ jobs:
       - name: Build dated Windows setup
         if: ${{ steps.build_date.outputs.include_setup == 'true' }}
         shell: pwsh
+        env:
+          WIN_CSC_LINK: ${{ github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.sign_windows && secrets.WIN_CSC_LINK || '' }}
+          WIN_CSC_KEY_PASSWORD: ${{ github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.sign_windows && secrets.WIN_CSC_KEY_PASSWORD || '' }}
         run: |
           # Reuse the exact renderer, preload and bundled worker tested above.
-          bun x electron-builder --config electron-builder.yml --win --x64 --prepackaged release/win-unpacked --publish never
+          $signArgs = @()
+          if ($env:VOCALIZER_SIGN_WINDOWS -eq "true") { $signArgs += "-c.forceCodeSigning=true" }
+          bun x electron-builder --config electron-builder.yml --win --x64 --prepackaged release/win-unpacked --publish never @signArgs
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $version = (Get-Content package.json -Raw | ConvertFrom-Json).version
           $original = "release/Vocalizer-$version-x64-setup.exe"
           if (!(Test-Path -LiteralPath $original -PathType Leaf)) { throw "Missing NSIS setup" }
           $named = "release/Vocalizer-$env:BUILD_DATE-Windows-x64-Setup.exe"
           Copy-Item -LiteralPath $original -Destination $named
+          if ($env:VOCALIZER_SIGN_WINDOWS -eq "true") {
+            $appSig = Get-AuthenticodeSignature -LiteralPath "release/win-unpacked/Vocalizer.exe"
+            $setupSig = Get-AuthenticodeSignature -LiteralPath $named
+            if ($setupSig.Status -ne "Valid" -or !$setupSig.TimeStamperCertificate -or $setupSig.SignerCertificate.Thumbprint -ne $appSig.SignerCertificate.Thumbprint) { throw "Setup signature is missing, invalid, untimestamped or differs from app signer." }
+          }
           Get-FileHash -Algorithm SHA256 $named | Format-List
       - name: Qualify installed Windows application and uninstall
         if: ${{ steps.build_date.outputs.include_setup == 'true' }}
         shell: pwsh
         timeout-minutes: 15
         run: ./scripts/smoke-windows-installer.ps1
+      - name: Record package size and Authenticode evidence
+        shell: pwsh
+        run: ./scripts/record-windows-package.ps1
+      - name: Upload package size and signature evidence
+        uses: actions/upload-artifact@v4
+        with:
+          name: vocalizer-windows-package-evidence
+          path: release/windows-package.json
+          if-no-files-found: error
+          retention-days: 30
       - name: Record release checksums
         shell: pwsh
         run: |
@@ -478,6 +523,7 @@ jobs:
     runs-on: ubuntu-latest
     env:
       BUILD_DATE: ${{ needs.preview.outputs.build_date }}
+      SIGNED: ${{ needs.preview.outputs.signed }}
     permissions:
       contents: write
     steps:
@@ -497,6 +543,11 @@ jobs:
         with:
           name: vocalizer-release-checksums
           path: release-files
+      - name: Download package size and signature evidence
+        uses: actions/download-artifact@v4
+        with:
+          name: vocalizer-windows-package-evidence
+          path: release-files
       - name: Create or update GitHub DRAFT prerelease
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -504,6 +555,9 @@ jobs:
         run: |
           set -euo pipefail
           tag="debug-$BUILD_DATE"
+          (cd release-files && sha256sum --check SHA256SUMS.txt)
+          signing="Unsigned"
+          if [[ "$SIGNED" == "true" ]]; then signing="Authenticode-signed"; fi
           if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             # Same-day builds replace a DRAFT artifact. Never modify a release
             # that someone intentionally published, and never keep its old
@@ -515,12 +569,12 @@ jobs:
             fi
             gh release edit "$tag" --repo "$GITHUB_REPOSITORY" \
               --target "$GITHUB_SHA" --draft --prerelease \
-              --notes "Unsigned Windows internal preview. Built from commit $GITHUB_SHA, Actions run $GITHUB_RUN_ID. Portable ZIP and unsigned NSIS setup; no bundled model weights. Advisory findings, clean-Windows GUI, real microphone, real-song acceptance and licensing require release disposition. DO NOT publish before all public release gates pass."
+              --notes "${signing} Windows internal preview. Built from commit $GITHUB_SHA, Actions run $GITHUB_RUN_ID. Portable ZIP and NSIS setup; no bundled model weights. Advisory findings, clean-Windows GUI, real microphone, real-song acceptance and licensing require release disposition. DO NOT publish before all public release gates pass."
           else
             gh release create "$tag" --repo "$GITHUB_REPOSITORY" \
               --target "$GITHUB_SHA" --title "Vocalizer $BUILD_DATE Windows Debug" \
               --draft --prerelease \
-              --notes "Unsigned Windows internal preview. Built from commit $GITHUB_SHA, Actions run $GITHUB_RUN_ID. Portable ZIP and unsigned NSIS setup; no bundled model weights. Advisory findings, clean-Windows GUI, real microphone, real-song acceptance and licensing require release disposition. DO NOT publish before all public release gates pass."
+              --notes "${signing} Windows internal preview. Built from commit $GITHUB_SHA, Actions run $GITHUB_RUN_ID. Portable ZIP and NSIS setup; no bundled model weights. Advisory findings, clean-Windows GUI, real microphone, real-song acceptance and licensing require release disposition. DO NOT publish before all public release gates pass."
           fi
           gh release upload "$tag" release-files/* --repo "$GITHUB_REPOSITORY" --clobber
 

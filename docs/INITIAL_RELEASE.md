@@ -55,3 +55,7 @@ For a Windows preview, run the **Windows release candidate (debug + setup)** Git
 - Never ship a supposedly offline AI installer without an approved bundled checkpoint and an observed, successful offline inference test on the installed app.
 - Never include developer environment files, private database records, tokens, private keys, test recordings or downloaded model caches in installation artifacts.
 - Record exact model hash, runtime versions, test machine specs, execution commands, benchmark results and installer hash for the first release.
+
+### Optional Windows signing and package trimming
+
+The Windows workflow supports `sign_windows` on manual `main` dispatch only. Configure `WIN_CSC_LINK` (supported certificate material) and `WIN_CSC_KEY_PASSWORD` in repository secrets if using compatible certificate-based signing. Signing is off by default and costs are not incurred automatically. Signed requests must verify timestamped Authenticode signatures on app, setup and installed uninstaller; missing credentials fail. SmartScreen reputation is not guaranteed. The installer stages static renderer output and only the exact resolved Zod desktop dependency; preload minification and native qualification stay enabled. `windows-package.json` measures bytes and signatures, and draft publication verifies SHA256SUMS. No public release approval is implied.
