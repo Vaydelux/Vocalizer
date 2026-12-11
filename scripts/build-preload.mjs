@@ -24,7 +24,8 @@ fs.mkdirSync(path.dirname(outFile), { recursive: true });
 const result = spawnSync(
   bunPath,
   ["build", "./electron/preload/index.ts", "--outfile", outFile,
-    "--target", "node", "--format", "cjs", "--external", "electron"],
+    "--target", "node", "--format", "cjs", "--external", "electron",
+    "--minify-syntax", "--minify-whitespace"],
   { cwd: process.cwd(), stdio: "inherit", shell: false }
 );
 if (result.error || result.status !== 0) {

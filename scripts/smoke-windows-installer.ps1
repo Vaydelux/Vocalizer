@@ -23,7 +23,13 @@ try {
     Get-Content $stdout -Tail 40
     Get-Content $stderr -Tail 40
     if ($app.ExitCode -ne 0) { throw "Installed app smoke failed: $($app.ExitCode)" }
+    if (!(Select-String -LiteralPath $stdout -Pattern "^SMOKE_PASS " -Quiet)) { throw "Missing installed smoke completion sentinel" }
     if (!(Test-Path -LiteralPath $uninstaller -PathType Leaf)) { throw "Missing uninstaller" }
+    if ($env:VOCALIZER_SIGN_WINDOWS -eq "true") {
+        $appSig = Get-AuthenticodeSignature -LiteralPath $exe
+        $uninstallSig = Get-AuthenticodeSignature -LiteralPath $uninstaller
+        if ($appSig.Status -ne "Valid" -or $uninstallSig.Status -ne "Valid" -or !$uninstallSig.TimeStamperCertificate -or $appSig.SignerCertificate.Thumbprint -ne $uninstallSig.SignerCertificate.Thumbprint) { throw "Installed app/uninstaller signature verification failed" }
+    }
     $remove = Start-Process -FilePath $uninstaller -ArgumentList "/S" -PassThru -Wait
     if ($remove.ExitCode -ne 0) { throw "Uninstaller exited $($remove.ExitCode)" }
     if (Test-Path -LiteralPath $exe) { throw "Uninstaller left application executable" }
