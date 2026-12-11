@@ -9,6 +9,15 @@ Follow the existing Windows-first offline audio studio architecture. Next.js/Rea
 - Require source checks and packaged Windows smoke/inference qualification on the actual candidate; do not mark skipped tests passed. Use real clean Windows hardware for microphone/audio/offline acceptance.
 - Preserve user audio and project files; do not rewrite history or delete branches without checking unique work.
 
+## Mandatory functionality reference (definition of done)
+
+- Before changing a functionality, read [the functionality index](docs/features/README.md), its linked Markdown reference, and the actual implementation. Treat source, tests and current evidence as authoritative when older documentation disagrees.
+- Every new functionality and material change to an existing one must create or update a dedicated Markdown reference in `docs/features/<feature-slug>.md` (or an existing canonical guide linked from the index). Update it in the same commit/PR as the implementation. This applies to UI controls and workflows, backend/IPC, inference/model support, security, data/storage, performance, installers, integrations and platform capabilities.
+- Include purpose and scope; entry points and exact source paths; user steps; data flow/contracts and dependencies; supported configurations, limits and fallback behavior; security/privacy/licensing constraints; how to run and test; evidence/status and unresolved issues. For UI features also record layout/responsiveness, states, accessibility and important design decisions. Link tests, workflows or actual measurements when available; distinguish implemented, tested and pending. Never invent results.
+- Maintain the index with each feature's canonical reference and status. Reuse/update existing guides instead of creating duplicate documents. For a minor bug fix, update the affected reference rather than adding another file. For deleted functionality, remove or mark its reference retired. Do not generate documentation just to inflate scope.
+- Reviewers and subsequent agents must check that implementation, feature reference, index and user-facing help agree. A new or materially changed feature without its reference is incomplete and must not be marked finished or release-ready. No credentials, private recordings, model weights or personal paths in documentation.
+- Keep this rule active for future work, including optional CUDA support; preserve release gates and the working CPU baseline.
+
 ## Completion checkpoint — 2026-12-11
 - Baseline main cc4bd656: source CI and Windows debug packaging passed Nov 12; installer and HTDemucs steps skipped on that run.
 - Candidate changes: stage setup and debug ZIP from main; propagate the producer build date; qualify HTDemucs on main; clear closed Electron window reference; reconcile outdated model notes. Source validation passed; main Windows packaging is running.
