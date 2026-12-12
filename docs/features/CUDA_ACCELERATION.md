@@ -24,3 +24,11 @@ Source tests: python -m unittest discover -s tests -p "test_*.py" -v; normal Win
 .\.venv-cuda\Scripts\python.exe scripts/smoke-local-roformer.py --exe .venv-cuda/Scripts/python.exe --script inference/worker/main.py --device cuda --ffmpeg 'C:\path\to\ffmpeg.exe' --ffprobe 'C:\path\to\ffprobe.exe'
 ```
 Requires both genuine synthetic RoFormer outputs and deviceUsed=cuda. Then test actual user model, compare quality and elapsed time with CPU, test cancellation and installed launcher/protocol, record GPU/driver, VRAM and exact build. Source CI cannot certify actual GPU performance. No physical GPU or paid runner provided. Optional dependency security/license review remains outstanding, as do existing public distribution gates. Do not publish GPU package or claim production readiness without acceptance.
+
+### Actual frozen-parent hardware qualification and benchmark
+After installing the corresponding EXE and local CUDA runtime, run the following on a supported NVIDIA machine with your own lawful checkpoint and short test WAV. Choose fresh output folders for each run. The verifier requires the actual frozen worker handshake, advertised device, real separation through the parent/child protocol, unique verified output stems, and exact deviceUsed with no fallback. It reports elapsed wall time including initialization; compare CPU and CUDA using identical checkpoint/input and format. This is not an SDR/perceptual-quality metric.
+
+```powershell
+.\.venv-cuda\Scripts\python.exe scripts/verify-separation.py --worker-exe 'C:\path\to\resources\inference\inference-worker.exe' --cuda-python .venv-cuda/Scripts/python.exe --architecture melband-roformer --device cuda --model-path 'C:\Models\vocals\model.safetensors' --input 'C:\Audio\sample.wav' --out 'C:\Audio\gpu-test' --ffmpeg-path 'C:\path\to\ffmpeg.exe' --ffprobe-path 'C:\path\to\ffprobe.exe' --timeout 1800
+```
+For CPU, omit --cuda-python and use --device cpu with a different --out. Actual GPU qualification remains pending; no GPU CI runner has been purchased or configured.

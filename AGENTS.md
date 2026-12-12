@@ -61,3 +61,5 @@ Follow the existing Windows-first offline audio studio architecture. Next.js/Rea
 - Optional RoFormer CUDA candidate: see docs/features/CUDA_ACCELERATION.md. Local opt-in isolated interpreter/launcher, actual CUDA kernel probe, FP32 strict model transfer and MSST SDPA, explicit CUDA errors, CPU default/MDX/HTDemucs preserved, same worker IPC/cancellation. Source and Windows qualification required; no GPU hardware evidence or redistribution approval. No new GPU wheels in standard installer.
 
 - PR #47 source and Windows CPU regression passed (48964359547, 48964359536); exact tree merged 5c5fbbc. Optional GPU remains experimental and unverified. Inference timing candidate uses real window completion timestamps and live elapsed display in inline and queue UI; no estimates during model loading or after stale progress. See docs/features/INFERENCE_TIMING.md.
+
+- Extended scripts/verify-separation.py to exercise real RoFormer CPU/CUDA through the packaged parent, require advertised and actual requested device/no fallback, validate real outputs and log comparable wall time. Hardware qualification still pending. Default MDX CI invocation remains unchanged.
