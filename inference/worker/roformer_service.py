@@ -1,10 +1,10 @@
-"""Local CPU RoFormer inference from paired safetensors + MSST YAML.
+"""Local CPU and optional CUDA RoFormer inference from paired safetensors + MSST YAML.
 
 No torch.load/pickle, network access, checkpoint download or arbitrary Python
 config evaluation. Every output is actual model inference plus PCM/FFmpeg
 encoding; an incompatible checkpoint fails with a typed error, not fake stems.
 
-CPU-only, bounded 15-minute inputs; disk-backed PCM and rolling overlap-add.
+FP32, bounded 15-minute inputs; disk-backed PCM and rolling overlap-add.
 """
 from __future__ import annotations
 
@@ -137,12 +137,12 @@ def _decode_source(input_path: str, profile: RoformerProfile, duration: float, r
     return frames
 
 
-def _model_outputs(model, mixture, profile: RoformerProfile):
+def _model_outputs(model, mixture, profile: RoformerProfile, device="cpu"):
     import torch
     import numpy as np
 
     with torch.inference_mode():
-        result = model(torch.from_numpy(mixture[None, :, :]))
+        result = model(torch.from_numpy(mixture[None, :, :]).to(device))
     if not isinstance(result, torch.Tensor):
         raise WorkerError("inference-failed", "RoFormer returned an unsupported output structure.")
     result = result.detach().cpu().float().numpy()
@@ -246,8 +246,8 @@ def separate_roformer(
     requested_stems: list[str], output_format: str, device: str,
     profile_name: str, on_progress, mp3_bitrate: int = 320,
 ) -> tuple[list[dict[str, str]], str, str, bool]:
-    if device not in ("cpu", "auto"):
-        raise WorkerError("device-unsupported", "RoFormer supports local CPU only.")
+    if device not in ("cpu", "auto", "cuda"):
+        raise WorkerError("device-unsupported", "RoFormer supports CPU and optional CUDA only.")
     if not config_path:
         raise WorkerError("model-not-found", "Select paired config.yaml for this safetensors checkpoint.")
     if model_id != "model.safetensors":
@@ -261,7 +261,7 @@ def separate_roformer(
     meta = probe(input_path)
     duration = float(meta.get("format", {}).get("duration") or "0")
     if not math.isfinite(duration) or not 0 < duration <= MAX_INPUT_SECONDS:
-        raise WorkerError("inference-failed", "Local CPU RoFormer supports audio up to 15 minutes in this build.")
+        raise WorkerError("inference-failed", "Local RoFormer supports audio up to 15 minutes in this build.")
     if profile_name not in ("low-memory", "balanced", "thorough"):
         raise WorkerError("inference-failed", "Unknown RoFormer processing profile.")
 
@@ -275,6 +275,8 @@ def separate_roformer(
     except ImportError as exc:
         raise WorkerError("architecture-unsupported", "RoFormer CPU inference dependencies are not bundled.") from exc
 
+    from cuda_runtime import cuda_available, choose_device
+    actual_device, fallback = choose_device(device, cuda_available(torch) if device != "cpu" else False)
     torch.set_num_threads(max(1, min(4, os.cpu_count() or 1)))
     backend = roformer_backend(profile)
     if backend == "msst":
@@ -294,6 +296,14 @@ def separate_roformer(
         raise WorkerError("architecture-unsupported",
                           f"RoFormer checkpoint does not strictly match this installed architecture: {str(exc)[:300]}") from exc
 
+    if actual_device == "cuda":
+        on_progress(None, "Moving verified RoFormer model to CUDA (FP32)")
+        try:
+            model.to("cuda")
+        except torch.cuda.OutOfMemoryError as exc:
+            raise WorkerError("out-of-memory", "Model exceeds available GPU memory. Try a smaller checkpoint or CPU.") from exc
+        except RuntimeError as exc:
+            raise WorkerError("device-unsupported", f"CUDA model transfer failed: {str(exc)[:250]}") from exc
     destination = Path(output_dir)
     destination.mkdir(parents=True, exist_ok=True)
     suffix = "wav" if output_format in ("wav", "wav24") else output_format
@@ -311,13 +321,20 @@ def separate_roformer(
         raw_path = Path(staging) / "source.f32"
         frames = _decode_source(input_path, profile, duration, raw_path)
         intermediates = {stem: Path(staging) / f"{index}.wav" for index, stem in enumerate(profile.stems)}
-        on_progress(None, "Running local RoFormer CPU inference")
+        on_progress(None, f"Running local RoFormer {actual_device.upper()} inference")
         with ExitStack() as stack:
             raw = stack.enter_context(raw_path.open("rb"))
             sinks = {stem: stack.enter_context(sf.SoundFile(str(file), mode="w",
                 samplerate=profile.sample_rate, channels=profile.channels,
                 format="WAV", subtype="FLOAT")) for stem, file in intermediates.items()}
-            peaks = _render_windows(model, raw, frames, profile, sinks, on_progress)
+            try:
+                if actual_device == "cuda":
+                    peaks = _render_windows(model, raw, frames, profile, sinks, on_progress,
+                        predict=lambda window: _model_outputs(model, window, profile, "cuda"), label="CUDA RoFormer")
+                else:
+                    peaks = _render_windows(model, raw, frames, profile, sinks, on_progress)
+            except torch.cuda.OutOfMemoryError as exc:
+                raise WorkerError("out-of-memory", "GPU memory exhausted during separation. Retry with a smaller model or CPU.") from exc
         del model
         raw_path.unlink()
         shared_gain = shared_pcm_export_gain(peaks.values())
@@ -342,4 +359,4 @@ def separate_roformer(
                 except OSError: pass
             raise
     on_progress(1.0, "RoFormer separation complete")
-    return emitted, model_id, "cpu", False
+    return emitted, model_id, actual_device, fallback
