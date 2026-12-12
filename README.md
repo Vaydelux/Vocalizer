@@ -26,3 +26,5 @@ For the local-only experimental HTDemucs v4 four-stem workflow, see [HTDemucs ch
 Project recovery: [Version 2 project format and manual media relinking](docs/PROJECT_V2_RECOVERY.md).
 
 Local safetensors checkpoints: [BS-RoFormer / Mel-Band RoFormer guide](docs/ROFORMER_LOCAL_MODELS.md).
+
+Optional experimental NVIDIA acceleration: [CUDA setup and qualification](docs/features/CUDA_ACCELERATION.md).

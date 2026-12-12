@@ -1,9 +1,26 @@
-# Optional NVIDIA CUDA acceleration
+# Optional NVIDIA CUDA acceleration — RoFormer
+Status: implemented candidate; Windows CPU regression and actual GPU acceptance pending. No GPU build distributed. The qualified CPU installer remains the default.
 
-Status: requested; not implemented or qualified at this documentation checkpoint.
+## User workflow
+Use the matching trusted Vocalizer source checkout and installed EXE built from this change. Windows x64, Python 3.12 x64, supported modern NVIDIA GPU and driver, ample disk space for a separate multi-GB CUDA wheel set. RTX 3060/4060/5060 class are targets, not certified devices. Maxwell GeForce 940M is outside the selected CUDA 12.8 wheel support. No automatic GPU installation or spending.
 
-Goal: accelerate local RoFormer vocal extraction on supported NVIDIA hardware while preserving the qualified CPU-only installer and its offline behavior. User reported successful full-song CPU RoFormer extraction; observed window interval was about 124 seconds on the older laptop (not a formal benchmark).
+Close Vocalizer. In PowerShell at the trusted checkout:
+```powershell
+.\scripts\enable-cuda.ps1 -VocalizerExe 'C:\path\to\Vocalizer.exe' -Install
+```
+Substitute your installed executable, not Setup.exe. Later launches omit -Install. Normal Start menu launch retains the bundled CPU-only worker. The launcher checks a real GPU tensor/FFT before opening the app. Do not bypass execution policy or install unknown scripts.
 
-Current implementation: `inference/worker/roformer_service.py`, `inference/worker/runtime_detection.py`, `electron/main/services/inference-worker.ts`, `electron/main/ipc/index.ts`, `src/features/studio/splitter-view.tsx`. These currently constrain execution to CPU. CUDA hardware detection alone does not establish an executable device path.
+Import audio, open Splitter, select the matching RoFormer architecture and model.safetensors beside config.yaml, choose CUDA GPU (experimental) or Auto, select both stems and start. CPU Only always uses the frozen CPU worker in the installed application. MDX and HTDemucs remain CPU-only. The progress stage and result device must report CUDA for a CUDA run.
 
-Required before declaring GPU support: actual device capability verification, explicit device selection and truthful device reporting, strict safetensors validation, bounded resources, unchanged cancellation/output/security controls, documented installation and fallback behavior, qualified CPU regression and actual GPU inference evidence. No silent CPU fallback for explicitly requested CUDA; no claims about exact processing time before measurement. No paid runner, certificate or GPU purchase authorized by this document. GPU runtime distribution must receive its own security and licensing disposition. Update this reference alongside every CUDA implementation change.
+## Implementation and failure policy
+- `scripts/enable-cuda.ps1` provisions isolated `.venv-cuda` from official PyTorch CUDA 12.8 wheels (matched Torch 2.10.0/torchvision 0.25.0/torchaudio 2.10.0) and `inference/requirements/cuda.txt`; no weights or CUDA DLLs shipped in CPU installer. Source: https://pytorch.org/get-started/previous-versions/.
+- `inference/worker/cuda_runtime.py` checks actual CUDA FP32 tensor and FFT on device 0, rejects pre-Volta hardware, isolates frozen DLL search path for explicitly configured external Python. Trusted launcher sets process environment paths; renderer cannot choose an interpreter or arbitrary command. Only use a matching trusted checkout. Parent `main.py` dispatches only RoFormer auto/CUDA jobs to the isolated interpreter; CPU jobs retain existing frozen worker. Same protocol, child cancellation, scratch ownership, strict YAML/safetensors validation, output validation, and no-overwrite publication.
+- `roformer_service.py` moves strictly loaded FP32 model and per-window tensors to CUDA, returns results to disk-backed CPU overlap-add. MSST attention uses PyTorch SDPA on GPU. No FP16/TF32 guarantee, no checkpoint conversion or batching; numerical stability first. Auto falls back if initial GPU capability is unavailable, not after model/inference failure. Explicit CUDA errors rather than silently running CPU. VRAM exhaustion produces typed error; choose smaller checkpoint or CPU. No promise that all checkpoint sizes fit.
+- `electron/main/services/inference-worker.ts` and `electron/main/ipc/index.ts` expose probed devices and restrict CUDA to RoFormer. `src/features/studio/splitter-view.tsx` enables the existing selector only after probe; disabled otherwise. Existing UI keyboard behavior/layout stays intact.
+
+## Verification
+Source tests: python -m unittest discover -s tests -p "test_*.py" -v; normal Windows workflow must still qualify CPU. Real GPU fixture (on supported hardware with optional venv and bundled FFmpeg):
+```powershell
+.\.venv-cuda\Scripts\python.exe scripts/smoke-local-roformer.py --exe .venv-cuda/Scripts/python.exe --script inference/worker/main.py --device cuda --ffmpeg 'C:\path\to\ffmpeg.exe' --ffprobe 'C:\path\to\ffprobe.exe'
+```
+Requires both genuine synthetic RoFormer outputs and deviceUsed=cuda. Then test actual user model, compare quality and elapsed time with CPU, test cancellation and installed launcher/protocol, record GPU/driver, VRAM and exact build. Source CI cannot certify actual GPU performance. No physical GPU or paid runner provided. Optional dependency security/license review remains outstanding, as do existing public distribution gates. Do not publish GPU package or claim production readiness without acceptance.
