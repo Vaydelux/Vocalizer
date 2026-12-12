@@ -11,6 +11,7 @@ import { Progress } from "@/components/ui/progress";
 import { useJobs } from "@/lib/studio/store-jobs";
 import { openJobResult } from "@/lib/studio/open-result";
 import { formatBytes } from "@/lib/studio/format";
+import { InferenceJobTiming } from "@/components/studio/inference-job-timing";
 
 export function InlineJob({ jobId, className }: { jobId: string; className?: string }) {
   const job = useJobs((s) => s.jobs.find((j) => j.id === jobId));
@@ -21,7 +22,7 @@ export function InlineJob({ jobId, className }: { jobId: string; className?: str
 
   return (
     <div className={`rounded-lg border border-border bg-card p-3 text-sm ${className ?? ""}`}>
-      <div className="flex items-center gap-2">
+      <div className="flex flex-wrap items-center gap-2">
         {active ? (
           <LoaderCircle className="h-4 w-4 shrink-0 animate-spin text-primary" aria-hidden />
         ) : job.state === "completed" ? (
@@ -30,7 +31,7 @@ export function InlineJob({ jobId, className }: { jobId: string; className?: str
           <span className="h-2 w-2 shrink-0 rounded-full bg-destructive" aria-hidden />
         )}
         <span className="min-w-0 flex-1 truncate font-medium">{job.label}</span>
-        <span className="shrink-0 text-xs text-muted-foreground">
+        <span className="min-w-0 max-w-full break-words text-xs text-muted-foreground">
           {job.stage ?? job.state}
           {job.progress !== null ? ` · ${Math.round(job.progress * 100)}%` : ""}
         </span>
@@ -61,6 +62,7 @@ export function InlineJob({ jobId, className }: { jobId: string; className?: str
           )}
         </div>
       )}
+      {active && job.type === "inference" && <InferenceJobTiming job={job} />}
       {job.state === "failed" && job.error && (
         <p className="mt-1.5 text-xs text-destructive">
           [{job.error.code}] {job.error.message}

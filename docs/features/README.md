@@ -17,7 +17,8 @@
 | Windows packaging and signing | [Initial release](../INITIAL_RELEASE.md), [Setup](../PREREQUISITES_AND_SETUP.md) | Unsigned installer qualified; signing unverified with real certificate |
 | FFmpeg distribution | [FFmpeg distribution](../FFMPEG_DISTRIBUTION.md) | Corresponding-source clearance outstanding |
 | Performance and quality | [Quality benchmark](../QUALITY_BENCHMARK.md) | Use measured evidence only |
-| Optional NVIDIA CUDA | [CUDA acceleration](CUDA_ACCELERATION.md) | Candidate implemented; CPU CI and real GPU acceptance pending |
+| Optional NVIDIA CUDA | [CUDA acceleration](CUDA_ACCELERATION.md) | PR #47 merged after CPU qualification; strict frozen-parent GPU verifier added; real GPU acceptance pending |
+| Inference timing | [Inference timing](INFERENCE_TIMING.md) | Measured window ETA candidate; validation pending |
 
 ## Reference template
 

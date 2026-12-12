@@ -1,5 +1,5 @@
 # Optional NVIDIA CUDA acceleration — RoFormer
-Status: implemented candidate; Windows CPU regression and actual GPU acceptance pending. No GPU build distributed. The qualified CPU installer remains the default.
+Status: merged experimental path, PR #47 (5c5fbbc); source run 48964359547 and Windows CPU regression run 48964359536 passed. Actual GPU acceptance pending. No GPU build distributed. The qualified CPU installer remains the default.
 
 ## User workflow
 Use the matching trusted Vocalizer source checkout and installed EXE built from this change. Windows x64, Python 3.12 x64, supported modern NVIDIA GPU and driver, ample disk space for a separate multi-GB CUDA wheel set. RTX 3060/4060/5060 class are targets, not certified devices. Maxwell GeForce 940M is outside the selected CUDA 12.8 wheel support. No automatic GPU installation or spending.
@@ -24,3 +24,11 @@ Source tests: python -m unittest discover -s tests -p "test_*.py" -v; normal Win
 .\.venv-cuda\Scripts\python.exe scripts/smoke-local-roformer.py --exe .venv-cuda/Scripts/python.exe --script inference/worker/main.py --device cuda --ffmpeg 'C:\path\to\ffmpeg.exe' --ffprobe 'C:\path\to\ffprobe.exe'
 ```
 Requires both genuine synthetic RoFormer outputs and deviceUsed=cuda. Then test actual user model, compare quality and elapsed time with CPU, test cancellation and installed launcher/protocol, record GPU/driver, VRAM and exact build. Source CI cannot certify actual GPU performance. No physical GPU or paid runner provided. Optional dependency security/license review remains outstanding, as do existing public distribution gates. Do not publish GPU package or claim production readiness without acceptance.
+
+### Actual frozen-parent hardware qualification and benchmark
+After installing the corresponding EXE and local CUDA runtime, run the following on a supported NVIDIA machine with your own lawful checkpoint and short test WAV. Choose fresh output folders for each run. The verifier requires the actual frozen worker handshake, advertised device, real separation through the parent/child protocol, unique verified output stems, and exact deviceUsed with no fallback. It reports elapsed wall time including initialization; compare CPU and CUDA using identical checkpoint/input and format. This is not an SDR/perceptual-quality metric.
+
+```powershell
+.\.venv-cuda\Scripts\python.exe scripts/verify-separation.py --worker-exe 'C:\path\to\resources\inference\inference-worker.exe' --cuda-python .venv-cuda/Scripts/python.exe --architecture melband-roformer --device cuda --model-path 'C:\Models\vocals\model.safetensors' --input 'C:\Audio\sample.wav' --out 'C:\Audio\gpu-test' --ffmpeg-path 'C:\path\to\ffmpeg.exe' --ffprobe-path 'C:\path\to\ffprobe.exe' --timeout 1800
+```
+For CPU, omit --cuda-python and use --device cpu with a different --out. Actual GPU qualification remains pending; no GPU CI runner has been purchased or configured.

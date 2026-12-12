@@ -88,6 +88,8 @@ export interface Job {
   /** 0..1, or null for indeterminate. Never fabricated. */
   progress: number | null;
   stage: string | null;
+  /** Ephemeral measured native inference windows; not a persisted receipt. */
+  windowTiming?: import("./inference-timing").WindowTiming;
   logs: JobLogEntry[];
   error: { code: StudioErrorCode; message: string } | null;
   result: JobResultFile | null;
