@@ -163,7 +163,7 @@ export const HELP_ENTRIES: HelpEntry[] = [
   },
   {
     id:"splitter",title:"Multi-stem Splitter",availability:"Requires a user-provided AI model",summary:"Run local MDX-Net, HTDemucs and RoFormer on CPU; optional experimental CUDA for RoFormer when probed.",
-    steps:["Import a short audio sample in Home and select it in Splitter.","Choose Mel-Band RoFormer — Local Vocals or the matching architecture and stem preset.","Browse for model.safetensors with its sibling config.yaml, or the exact supported ONNX/HTDemucs checkpoint.","Select CPU Only or detected optional CUDA for RoFormer, retain all required stems, and start into a new writable folder.","Watch Processing Queue and listen to actual output files; optionally route stems into Mixer."],
+    steps:["Import a short audio sample in Home and select it in Splitter.","Choose Mel-Band RoFormer — Local Vocals or the matching architecture and stem preset.","Browse for model.safetensors with its sibling config.yaml, or the exact supported ONNX/HTDemucs checkpoint.","Select CPU Only or detected optional CUDA for RoFormer, retain all required stems, and start into a new writable folder.","Watch Processing Queue for elapsed time and measured window estimates; listen to actual output files and optionally route stems into Mixer."],
     controls:[
       {label:"Check runtime",description:"Checks native worker availability, not individual checkpoint compatibility."},
       {label:"Browse",description:"Select a real local model file; no Model Manager registration is required."},

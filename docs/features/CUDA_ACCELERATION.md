@@ -1,5 +1,5 @@
 # Optional NVIDIA CUDA acceleration — RoFormer
-Status: implemented candidate; Windows CPU regression and actual GPU acceptance pending. No GPU build distributed. The qualified CPU installer remains the default.
+Status: merged experimental path, PR #47 (5c5fbbc); source run 48964359547 and Windows CPU regression run 48964359536 passed. Actual GPU acceptance pending. No GPU build distributed. The qualified CPU installer remains the default.
 
 ## User workflow
 Use the matching trusted Vocalizer source checkout and installed EXE built from this change. Windows x64, Python 3.12 x64, supported modern NVIDIA GPU and driver, ample disk space for a separate multi-GB CUDA wheel set. RTX 3060/4060/5060 class are targets, not certified devices. Maxwell GeForce 940M is outside the selected CUDA 12.8 wheel support. No automatic GPU installation or spending.

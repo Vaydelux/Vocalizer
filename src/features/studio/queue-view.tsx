@@ -18,6 +18,7 @@ import { Progress } from "@/components/ui/progress";
 import { useJobs } from "@/lib/studio/store-jobs";
 import { openJobResult } from "@/lib/studio/open-result";
 import { formatBytes } from "@/lib/studio/format";
+import { InferenceJobTiming } from "@/components/studio/inference-job-timing";
 import type { JobState } from "@/lib/studio/types";
 import { cn } from "@/lib/utils";
 
@@ -56,7 +57,7 @@ function JobCard({ jobId }: { jobId: string }) {
             <p className="truncate text-sm font-medium">{job.label}</p>
             <p className="text-[11px] text-muted-foreground">
               {job.type} · started {new Date(job.createdAt).toLocaleTimeString()}
-              {elapsed ? ` · ${elapsed}` : ""}
+              {elapsed && !(active && job.type === "inference") ? ` · ${elapsed}` : ""}
               {job.stage ? ` · ${job.stage}` : ""}
               {job.progress !== null ? ` · ${Math.round(job.progress * 100)}%` : job.state === "running" ? " · indeterminate" : ""}
             </p>
@@ -104,6 +105,7 @@ function JobCard({ jobId }: { jobId: string }) {
           </div>
         )}
 
+        {active && job.type === "inference" && <InferenceJobTiming job={job} />}
         {job.state === "failed" && job.error && (
           <div className="mt-3 rounded-lg border border-destructive/30 bg-destructive/10 p-2.5 text-xs">
             <p className="font-medium text-destructive">[{job.error.code}]</p>
