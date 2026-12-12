@@ -76,3 +76,5 @@ inference/worker/mdx-verified-metadata.json
 *.pth
 *.ckpt
 *.th
+
+/.venv-cuda/

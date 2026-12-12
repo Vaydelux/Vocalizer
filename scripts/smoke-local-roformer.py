@@ -26,9 +26,12 @@ def run(argv: list[str], *, env=None, timeout=180):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--exe", required=True)
+    parser.add_argument("--script", help="Run source worker via this interpreter")
+    parser.add_argument("--device", choices=("cpu", "cuda"), default="cpu")
     parser.add_argument("--ffmpeg", required=True)
     parser.add_argument("--ffprobe", required=True)
     args = parser.parse_args()
+    command = [str(Path(args.exe).resolve())] + ([str(Path(args.script).resolve())] if args.script else [])
     # Test the actual MSST architecture used by the user's converted models,
     # not just the generic upstream model exercised by older smoke checks.
     sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "inference" / "worker"))
@@ -98,17 +101,18 @@ def main():
             "architecture": "melband-roformer", "inputPath": str(input_file),
             "outputDir": str(output_dir),
             "requestedStems": ["Vocals", "Instrumental"],
-            "outputFormat": "wav24", "device": "cpu", "profile": "low-memory",
+            "outputFormat": "wav24", "device": args.device, "profile": "low-memory",
         }), encoding="utf-8")
         env = os.environ.copy()
         env["LAS_FFMPEG_PATH"] = str(Path(args.ffmpeg).resolve())
         env["LAS_FFPROBE_PATH"] = str(Path(args.ffprobe).resolve())
-        worker = run([str(Path(args.exe).resolve()), "--job", str(job)],
+        worker = run(command + ["--job", str(job)],
                      env=env, timeout=240)
         result = next((json.loads(line) for line in worker.splitlines()
                        if line.startswith("{") and json.loads(line).get("type") == "result"), None)
         if not result or {s["stem"] for s in result["stems"]} != {"Vocals", "Instrumental"}:
             raise AssertionError(f"Packaged RoFormer did not produce two verified stems: {worker[-900:]}")
+        assert result["deviceUsed"] == args.device and not result["fallbackUsed"]
         for item in result["stems"]:
             file_path = Path(item["path"])
             if not file_path.is_file() or file_path.stat().st_size < 1000:
@@ -122,7 +126,7 @@ def main():
         reconstructed = outputs[0] + outputs[1]
         gain = float(np.sum(reconstructed * source) / np.sum(source * source))
         assert 0 < gain <= 1.001 and np.max(np.abs(reconstructed - source * gain)) < 0.001
-        print("Packaged CPU MSST MelBand RoFormer >30-second overlap-add and shared-gain reconstruction verified.")
+        print(f"{args.device.upper()} MSST MelBand RoFormer >30-second overlap-add and shared-gain reconstruction verified.")
 
         # MSST BS retains a singleton stem dimension for one-target inference
         # (b,1,channels,frames), unlike MelBand. Exercise the complete worker
@@ -167,19 +171,20 @@ def main():
             "modelPath": str(bs_weights), "configPath": str(bs_config),
             "architecture": "bs-roformer", "inputPath": str(input_file),
             "outputDir": str(bs_out), "requestedStems": ["Vocals", "Instrumental"],
-            "outputFormat": "wav24", "device": "cpu", "profile": "low-memory",
+            "outputFormat": "wav24", "device": args.device, "profile": "low-memory",
         }), encoding="utf-8")
-        bs_worker = run([str(Path(args.exe).resolve()), "--job", str(bs_job)],
+        bs_worker = run(command + ["--job", str(bs_job)],
                         env=env, timeout=240)
         bs_result = next((json.loads(line) for line in bs_worker.splitlines()
                           if line.startswith("{") and json.loads(line).get("type") == "result"), None)
         if not bs_result or {stem["stem"] for stem in bs_result["stems"]} != {"Vocals", "Instrumental"}:
             raise AssertionError(f"Packaged MSST BS-RoFormer failed: {bs_worker[-900:]}")
+        assert bs_result["deviceUsed"] == args.device and not bs_result["fallbackUsed"]
         for item in bs_result["stems"]:
             stem_file = Path(item["path"])
             if not stem_file.is_file() or stem_file.stat().st_size < 1000:
                 raise AssertionError(f"Missing BS-RoFormer audio: {item}")
-        print("Packaged CPU MSST BS-RoFormer (single-output 4D tensor) verified.")
+        print(f"{args.device.upper()} MSST BS-RoFormer (single-output 4D tensor) verified.")
     finally:
         shutil.rmtree(root, ignore_errors=True)
 
