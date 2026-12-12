@@ -34,7 +34,10 @@ import time
 import traceback
 from typing import Any
 
+if not getattr(sys, "frozen", False):
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from protocol import parse_request, serialize_response, ERROR as ERROR_MSG
+from cuda_runtime import probe_optional, job_command, external_launch
 
 # ---------------------------------------------------------------------------
 # Child mode: run exactly one separation job, emit protocol messages, exit.
@@ -134,6 +137,7 @@ class JobRunner:
         self.terminal_response = False
         self.result_paths: set[str] = set()
         self._job_file: str | None = None
+        self.cuda_ready = False
 
     @property
     def active(self) -> bool:
@@ -143,6 +147,9 @@ class JobRunner:
         """Write the job file and spawn the child. Returns an error message or None."""
         if self.active:
             return "A separation job is already running."
+        external = job_command(req, self.cuda_ready)
+        if req.get("device") == "cuda" and not external:
+            return "Optional CUDA runtime unavailable for this model. Select CPU or install the CUDA runtime."
         job = {
             "requestId": req["requestId"],
             "modelId": req["modelId"],
@@ -189,16 +196,17 @@ class JobRunner:
             if getattr(sys, "frozen", False)
             else [python, os.path.abspath(__file__), "--job", job_file]
         )
-        self.proc = subprocess.Popen(
-            command,
-            stdin=subprocess.DEVNULL,
-            stdout=subprocess.PIPE,
-            # Inherit stderr: the child's diagnostics go straight to the app's
-            # stderr. (A PIPE that is never drained would deadlock the child.)
-            stderr=None,
-            shell=False,
-            text=True,
-        )
+        kwargs = dict(stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=None, shell=False, text=True)
+        try:
+            if external:
+                with external_launch() as env:
+                    self.proc = subprocess.Popen(external + ["--job", job_file], env=env, **kwargs)
+            else:
+                self.proc = subprocess.Popen(command, **kwargs)
+        except OSError as exc:
+            os.remove(job_file)
+            self._job_file = None
+            return f"Could not start inference subprocess: {str(exc)[:250]}"
         return None
 
     def cancel(self) -> bool:
@@ -334,6 +342,10 @@ def emit(response: dict[str, Any]) -> None:
 def handle_init(_req: dict[str, Any]) -> None:
     from runtime_detection import detect_runtimes
     runtimes, devices = detect_runtimes()
+    runner.cuda_ready = probe_optional()
+    if runner.cuda_ready:
+        devices.append("cuda")
+        runtimes.append("optional-roformer-cuda")
     emit({"type": "ready", "protocolVersion": 1, "devices": devices, "runtimes": {r: r for r in runtimes}})
 
 
@@ -414,6 +426,15 @@ def parent_main() -> None:
 
 
 def main() -> None:
+    if sys.argv[1:] == ["--probe-cuda"]:
+        from cuda_runtime import cuda_available
+        try:
+            import torch
+            ok = cuda_available(torch)
+        except (ImportError, OSError, RuntimeError):
+            ok = False
+        print(json.dumps({"cuda": ok}), flush=True)
+        sys.exit(0 if ok else 1)
     if len(sys.argv) >= 3 and sys.argv[1] == "--job":
         sys.exit(run_job_child(sys.argv[2]))
     signal.signal(signal.SIGINT, lambda *_: sys.exit(0))

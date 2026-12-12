@@ -127,6 +127,9 @@ class Attend(nn.Module):
 
         scale = default(self.scale, q.shape[-1] ** -0.5)
 
+        # GPU inference uses PyTorch SDPA, without optional FlashAttention imports.
+        if q.is_cuda and not self.training:
+            return F.scaled_dot_product_attention(q, k, v, dropout_p=0.0, scale=scale)
         if self.flash:
             return self.flash_attn(q, k, v)
 

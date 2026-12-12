@@ -37,6 +37,7 @@ import { getFfprobePath } from "./paths";
 
 let cachedWorker: ResolvedWorker | null | undefined;
 let cachedRuntimes: string[] | null = null;
+let cachedDevices: ("cpu" | "cuda" | "directml")[] = ["cpu"];
 
 interface ResolvedWorker {
   /** "frozen" = self-contained PyInstaller exe; "script" = interpreter + .py. */
@@ -165,6 +166,7 @@ async function startWorker(): Promise<void> {
     // Audio Separator also invokes FFmpeg as a subprocess; preserve its path.
     env.PATH = [path.dirname(ffprobe), process.env.PATH ?? ""].join(path.delimiter);
   }
+  cachedDevices = ["cpu"];
   const child = spawn(worker.command, worker.args, { shell: false, windowsHide: true, env });
   workerProc = child;
   stdoutBuffer = "";
@@ -230,7 +232,7 @@ async function startWorker(): Promise<void> {
         if (startingProcess) terminateWorkerTree(startingProcess);
       }
       reject(studioError("RUNTIME_UNAVAILABLE", "Worker did not become ready in time."));
-    }, 30000);
+    }, process.env.LAS_CUDA_PYTHON ? 90000 : 30000);
     const poll = setInterval(() => {
       if (workerProc !== startingProcess) {
         clearTimeout(timeout);
@@ -256,6 +258,7 @@ function routeResponse(msg: WorkerResponse): void {
   if (msg.type === "ready") {
     ready = true;
     cachedRuntimes = msg.runtimes ? Object.keys(msg.runtimes) : [];
+    cachedDevices = msg.devices;
     return;
   }
   if (msg.type === "progress") {
@@ -390,4 +393,11 @@ export function shutdownWorkerImmediately(): void {
 /** Detected runtimes from the worker's ready message (empty until bundled). */
 export function detectedRuntimes(): string[] {
   return cachedRuntimes ?? [];
+}
+
+/** Probe only when the trusted local launcher opted in. */
+export async function detectedDevices(): Promise<("cpu" | "cuda" | "directml")[]> {
+  if (!process.env.LAS_CUDA_PYTHON || !isWorkerAvailable()) return ["cpu"];
+  try { await ensureWorker(); return [...cachedDevices]; }
+  catch { return ["cpu"]; }
 }

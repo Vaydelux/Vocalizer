@@ -104,3 +104,6 @@ MDX uses fixed native ONNX dimensions; legacy profile labels referring to 128/25
 For full technical constraints see [RoFormer local models](ROFORMER_LOCAL_MODELS.md), [Quick Help](QUICK_HELP.md), and [Windows acceptance](WINDOWS_ACCEPTANCE.md). This guide does not grant model redistribution rights.
 
 **Model Manager warning:** Older builds show `Registered · inference unavailable` and `none has a bundled runtime` in the optional metadata inspector. These are stale registry messages, not a test of the native worker or your checkpoint. Use Splitter directly. A large model may also exceed the browser's hashing memory; to verify its full digest separately, use `Get-FileHash -Algorithm SHA256 'C:\Models\roformer-models\mel_band_roformer\vocals_viperx\model.safetensors'`. This is not required to register or attach RoFormer weights.
+
+## Optional CUDA candidate
+See [CUDA acceleration](features/CUDA_ACCELERATION.md). The standard installer stays CPU-only by default. Optional RoFormer CUDA requires an explicit local launcher and matching source checkout; actual GPU acceptance is pending. The 940M is unsupported by the chosen CUDA 12.8 wheels.

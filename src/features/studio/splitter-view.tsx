@@ -139,6 +139,8 @@ export function SplitterView() {
   const [, refreshRouteStatus] = useState(0);
 
   const [workerDetected, setWorkerDetected] = useState(false);
+  const [cudaDetected, setCudaDetected] = useState(false);
+  const cudaAllowed = cudaDetected && (selectedPreset.architecture === "bs-roformer" || selectedPreset.architecture === "melband-roformer");
   const [checkingRuntime, setCheckingRuntime] = useState(true);
   const [revealError, setRevealError] = useState<string | null>(null);
   const [lastJobId, setLastJobId] = useState<string | null>(null);
@@ -164,6 +166,7 @@ export function SplitterView() {
     const preset = MODEL_PRESETS.find((p) => p.id === presetId);
     if (preset) {
       setSelectedStems(preset.defaultStems);
+      if (preset.architecture !== "bs-roformer" && preset.architecture !== "melband-roformer") setDevice("cpu");
       setLocalModelPath(null);
       setModelError(null);
     }
@@ -180,8 +183,10 @@ export function SplitterView() {
     try {
       const status = await api.inferenceStatus();
       setWorkerDetected(status.workerAvailable);
+      setCudaDetected(status.devices.includes("cuda"));
     } catch {
       setWorkerDetected(false);
+      setCudaDetected(false);
     } finally {
       setCheckingRuntime(false);
     }
@@ -215,7 +220,7 @@ export function SplitterView() {
   }
 
   function startSeparation() {
-    if (!track || !workerDetected || activeInference) return;
+    if (!track || !workerDetected || activeInference || (device === "cuda" && !cudaAllowed)) return;
 
     if (!localModelPath) {
       setModelError("Select the approved local checkpoint. Models are never bundled or downloaded.");
@@ -350,10 +355,10 @@ export function SplitterView() {
           {checkingRuntime ? "Checking inference runtime…" : workerDetected ? "Python inference worker detected" : "Inference worker unavailable"}
         </span>
         <span className="rounded-full border border-border px-2.5 py-1 text-muted-foreground">
-          MDX / Demucs / RoFormer CPU preview
+          MDX / Demucs CPU · RoFormer CPU / optional CUDA
         </span>
         <span className="rounded-full border border-border px-2.5 py-1 text-muted-foreground">
-          Hardware: CPU / CUDA / DirectML
+          Hardware: {cudaDetected ? "CPU + optional CUDA" : "CPU only"}
         </span>
       </div>
 
@@ -525,9 +530,9 @@ export function SplitterView() {
                           <SelectValue />
                         </SelectTrigger>
                         <SelectContent>
-                          <SelectItem value="auto" className="text-xs">Auto (CPU fallback)</SelectItem>
+                          <SelectItem value="auto" className="text-xs">Auto (CUDA if available)</SelectItem>
                           <SelectItem value="cpu" className="text-xs">CPU Only</SelectItem>
-                          <SelectItem value="cuda" disabled className="text-xs">CUDA GPU (unavailable)</SelectItem>
+                          <SelectItem value="cuda" disabled={!cudaAllowed} className="text-xs">{cudaAllowed ? "CUDA GPU (experimental)" : "CUDA GPU (unavailable)"}</SelectItem>
                           <SelectItem value="directml" disabled className="text-xs">DirectML (unavailable)</SelectItem>
                         </SelectContent>
                       </Select>
@@ -638,7 +643,7 @@ export function SplitterView() {
                     type="button"
                     className="w-full h-10 gap-2 font-medium"
                     onClick={startSeparation}
-                    disabled={!workerDetected || Boolean(activeInference) || checkingRuntime || selectedStems.length !== selectedPreset.defaultStems.length || !localModelPath}
+                    disabled={!workerDetected || (device === "cuda" && !cudaAllowed) || Boolean(activeInference) || checkingRuntime || selectedStems.length !== selectedPreset.defaultStems.length || !localModelPath}
                   >
                     {activeInference ? (
                       <>

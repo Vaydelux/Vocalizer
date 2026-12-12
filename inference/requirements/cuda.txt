@@ -1,0 +1,26 @@
+# Optional local CUDA runtime; no redistribution. Install matched wheels from official CUDA 12.8 index first.
+
+audio-separator==0.47.2
+audioread==3.0.1
+onnxruntime==1.31.1
+demucs==4.0.1
+onnx2torch==1.5.15
+julius>=0.2
+ml_collections
+rotary-embedding-torch>=0.6.1,<0.7.0
+numpy
+scipy
+librosa
+pydub
+six
+requests
+tqdm
+soundfile
+
+BS-RoFormer==1.4.0
+safetensors>=0.4.5,<1.0
+PyYAML>=6.0.2,<7.0
+
+torch==2.10.0+cu128
+torchvision==0.25.0+cu128
+torchaudio==2.10.0+cu128

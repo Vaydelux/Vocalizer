@@ -45,6 +45,7 @@ import { studioError } from "../services/errors";
 import {
   isWorkerAvailable,
   detectedRuntimes,
+  detectedDevices,
   runSeparation,
   cancelSeparation,
   shutdownWorker,
@@ -410,11 +411,12 @@ export function registerIpcHandlers(getMainWindow: () => BrowserWindow | null): 
   /* ------------------------------- inference ------------------------------- */
   ipcMain.handle(IPC.INFERENCE_STATUS, async (event) => {
     assertSender(event);
+    const devices = await detectedDevices();
     const runtimes = detectedRuntimes();
     return {
       workerAvailable: isWorkerAvailable(),
       runtimes,
-      devices: ["cpu" as const, ...(runtimes.includes("cuda") ? (["cuda"] as const) : []), ...(runtimes.includes("directml") ? (["directml"] as const) : [])],
+      devices,
       defaultModelInstalled: false, // updated when a bundled default ships
     };
   });
@@ -435,8 +437,9 @@ export function registerIpcHandlers(getMainWindow: () => BrowserWindow | null): 
           stems.every(stem => actual.has(stem)))) {
         throw studioError("ARCHITECTURE_UNSUPPORTED", "Select the two or four exact stems supported by this model.");
       }
-      if (!["auto", "cpu"].includes(req.device)) {
-        throw studioError("ARCHITECTURE_UNSUPPORTED", "Only local CPU inference is supported.");
+      if (req.device === "directml" || (req.device === "cuda" &&
+          (!(req.architecture === "bs-roformer" || req.architecture === "melband-roformer") || !(await detectedDevices()).includes("cuda")))) {
+        throw studioError("ARCHITECTURE_UNSUPPORTED", "CUDA requires the optional verified RoFormer runtime. MDX and HTDemucs remain CPU-only.");
       }
       await verifyLocalModel(req.modelId, req.modelPath, req.architecture, req.configPath);
       const root = inferenceScratchBase(app.getPath("userData"));

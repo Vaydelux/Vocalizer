@@ -162,14 +162,14 @@ export const HELP_ENTRIES: HelpEntry[] = [
     ],caution:"MDX-Net two-stem, HTDemucs four-stem and compatible local RoFormer CPU models are available. GPU modes are not enabled. Real checkpoint compatibility and separation quality require listening and reference tests."
   },
   {
-    id:"splitter",title:"Multi-stem Splitter",availability:"Requires a user-provided AI model",summary:"Run supported local MDX-Net, HTDemucs and RoFormer CPU separation.",
-    steps:["Import a short audio sample in Home and select it in Splitter.","Choose Mel-Band RoFormer — Local Vocals or the matching architecture and stem preset.","Browse for model.safetensors with its sibling config.yaml, or the exact supported ONNX/HTDemucs checkpoint.","Select CPU Only, retain all required stems, and start separation into a new writable folder.","Watch Processing Queue and listen to actual output files; optionally route stems into Mixer."],
+    id:"splitter",title:"Multi-stem Splitter",availability:"Requires a user-provided AI model",summary:"Run local MDX-Net, HTDemucs and RoFormer on CPU; optional experimental CUDA for RoFormer when probed.",
+    steps:["Import a short audio sample in Home and select it in Splitter.","Choose Mel-Band RoFormer — Local Vocals or the matching architecture and stem preset.","Browse for model.safetensors with its sibling config.yaml, or the exact supported ONNX/HTDemucs checkpoint.","Select CPU Only or detected optional CUDA for RoFormer, retain all required stems, and start into a new writable folder.","Watch Processing Queue and listen to actual output files; optionally route stems into Mixer."],
     controls:[
       {label:"Check runtime",description:"Checks native worker availability, not individual checkpoint compatibility."},
       {label:"Browse",description:"Select a real local model file; no Model Manager registration is required."},
       {label:"Target stems",description:"Keep the full supported stem set; two-stem extraction creates vocals and instrumental."},
       {label:"Quality Profile",description:"RoFormer retains the YAML chunk size and overlap; profiles do not reduce its parameter memory."},
-    ],caution:"CPU only; actual checkpoint compatibility is validated when inference starts. Test short clips before whole songs."
+    ],caution:"CPU is the default; optional CUDA requires the separate local runtime. Actual checkpoint compatibility is validated when inference starts. Test short clips before whole songs."
   },
   {
     id:"models",title:"Model Manager",availability:"Metadata only",summary:"Inspect and register manifests for future model integrations; registration does not enable inference.",

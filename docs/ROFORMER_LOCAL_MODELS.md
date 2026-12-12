@@ -107,3 +107,5 @@ local/
 Source references: AEmotionStudio's model collections and lucidrains
 BS-RoFormer architecture (license and redistribution terms should be reviewed
 for each actual checkpoint before redistribution).
+
+Optional experimental GPU path: [CUDA acceleration](features/CUDA_ACCELERATION.md). CPU remains the qualified default; GPU compatibility and quality require hardware verification.
