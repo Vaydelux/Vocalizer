@@ -77,6 +77,11 @@ def main() -> int:
     ap.add_argument("--out", required=True, help="Output directory for stems")
     ap.add_argument("--model-path", required=True, help="Absolute path to existing compatible ONNX model, never downloaded")
     ap.add_argument("--worker-exe", help="Optional frozen Windows worker executable (otherwise use Python source worker)")
+    ap.add_argument("--architecture", choices=["mdx-net", "bs-roformer", "melband-roformer"], default="mdx-net")
+    ap.add_argument("--device", choices=["cpu", "cuda"], default="cpu")
+    ap.add_argument("--config-path", help="RoFormer sibling config.yaml")
+    ap.add_argument("--cuda-python", help="Trusted optional CUDA venv interpreter; explicit local hardware qualification")
+    ap.add_argument("--ffmpeg-path", default=os.environ.get("LAS_FFMPEG_PATH", "ffmpeg"))
     ap.add_argument("--ffprobe-path", default=os.environ.get("LAS_FFPROBE_PATH", "ffprobe"))
     ap.add_argument("--format", default="wav", choices=["wav", "wav24", "mp3", "flac"])
     ap.add_argument("--stems", default="Vocals,Instrumental")
@@ -90,10 +95,17 @@ def main() -> int:
         print("Model checkpoint not found; automatic downloads are disabled.", file=sys.stderr)
         return 2
     model_path = os.path.abspath(args.model_path)
-    if os.path.basename(model_path) != "UVR-MDX-NET-Inst_HQ_5.onnx":
-        print("Only the verified MDX-Net HQ 5 checkpoint is supported.", file=sys.stderr)
-        return 2
+    if args.architecture == "mdx-net":
+        if os.path.basename(model_path) != "UVR-MDX-NET-Inst_HQ_5.onnx" or args.device != "cpu" or args.config_path:
+            ap.error("MDX requires the approved HQ 5 checkpoint and CPU, without YAML.")
+    else:
+        config = os.path.abspath(args.config_path or os.path.join(os.path.dirname(model_path), "config.yaml"))
+        if os.path.basename(model_path) != "model.safetensors" or not os.path.isfile(config) or os.path.basename(config) != "config.yaml" or os.path.dirname(config) != os.path.dirname(model_path):
+            ap.error("RoFormer requires model.safetensors with sibling config.yaml.")
+    if args.device == "cuda" and (not args.worker_exe or not args.cuda_python or not os.path.isfile(args.cuda_python)):
+        ap.error("CUDA qualification requires the actual frozen parent and trusted CUDA venv interpreter.")
     os.environ["LAS_FFPROBE_PATH"] = args.ffprobe_path
+    os.environ["LAS_FFMPEG_PATH"] = args.ffmpeg_path
     src_info = ffprobe(args.input)
     src_streams = [s for s in src_info.get("streams", []) if s.get("codec_type") == "audio"]
     if not src_streams:
@@ -109,16 +121,25 @@ def main() -> int:
     separate_req = {
         "type": "separate",
         "requestId": "verify-1",
-        "modelId": "UVR-MDX-NET-Inst_HQ_5.onnx",
+        "modelId": os.path.basename(model_path),
         "modelPath": model_path,
-        "architecture": "mdx-net",
+        "architecture": args.architecture,
         "inputPath": os.path.abspath(args.input),
         "outputDir": os.path.abspath(args.out),
         "requestedStems": stems,
         "outputFormat": args.format,
-        "device": "cpu",
-        "segmentSize": args.segment,
+        "device": args.device,
     }
+    if args.architecture == "mdx-net":
+        separate_req["segmentSize"] = args.segment
+    else:
+        separate_req["configPath"] = config
+    env = os.environ.copy()
+    for key in ("LAS_CUDA_PYTHON", "LAS_CUDA_WORKER_SCRIPT"):
+        env.pop(key, None)
+    if args.device == "cuda":
+        env["LAS_CUDA_PYTHON"] = os.path.abspath(args.cuda_python)
+        env["LAS_CUDA_WORKER_SCRIPT"] = worker
 
     t0 = time.time()
     command = [os.path.abspath(args.worker_exe)] if args.worker_exe else [sys.executable, worker]
@@ -129,6 +150,7 @@ def main() -> int:
         stderr=None,
         text=True,
         cwd=WORKER_DIR,
+        env=env,
         start_new_session=os.name != "nt",
     )
     assert proc.stdin is not None and proc.stdout is not None
@@ -162,7 +184,7 @@ def main() -> int:
                 if isinstance(msg, dict):
                     return msg
             except json.JSONDecodeError:
-                print("Ignoring non-protocol worker output", file=sys.stderr, flush=True)
+                raise RuntimeError("Non-protocol stdout from inference worker")
 
     def terminate_tree():
         if proc.poll() is not None:
@@ -185,14 +207,16 @@ def main() -> int:
     try:
         print("Starting worker protocol handshake", flush=True)
         send({"type": "init", "protocolVersion": 1})
-        startup_deadline = min(deadline, time.monotonic() + 60)
+        startup_deadline = min(deadline, time.monotonic() + (90 if args.device == "cuda" else 60))
         while True:
             msg = receive(startup_deadline)
             if msg.get("type") == "ready":
+                if msg.get("protocolVersion") != 1 or args.device not in msg.get("devices", []):
+                    raise RuntimeError(f"Requested device not confirmed by worker: {args.device}")
                 break
             if msg.get("type") == "error":
                 raise RuntimeError(f"Worker initialization error: {msg}")
-        print("Worker ready; submitting verified MDX job", flush=True)
+        print(f"Worker ready; submitting {args.architecture} on {args.device}", flush=True)
         send(separate_req)
         while True:
             msg = receive(deadline)
@@ -217,8 +241,11 @@ def main() -> int:
         print(f"SEPARATION FAILED: {error or 'no result'}", file=sys.stderr)
         return 1
 
+    if result.get("deviceUsed") != args.device or result.get("fallbackUsed") is not False:
+        print("SEPARATION FAILED: requested device did not execute without fallback.", file=sys.stderr)
+        return 1
     elapsed = time.time() - t0
-    print(f"Separation completed in {elapsed:.1f}s — verifying outputs:")
+    print(f"Separation completed in {elapsed:.1f}s on {result['deviceUsed']} — verifying outputs:")
     ok = True
     for stem in result["stems"]:
         try:

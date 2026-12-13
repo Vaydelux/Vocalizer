@@ -18,6 +18,7 @@ import { formatBytes } from "./format";
 import { useSettings } from "./store-settings";
 import { recordJobReceipt } from "./job-journal";
 import { hasValidJobOutput, releaseBrowserJobOutput } from "./job-output";
+import { observeWindow } from "./inference-timing";
 
 const MAX_LOGS = 100;
 const MAX_JOBS = 60;
@@ -89,7 +90,9 @@ async function runJob(id: string, label: string): Promise<void> {
     jobId: id,
     signal: ctrl.signal,
     reportProgress: (progress, stage) => {
-      patchJob(id, { progress, stage: stage ?? null });
+      const current = useJobs.getState().jobs.find(j => j.id === id);
+      if (!current || current.state !== "running" || ctrl.signal.aborted) return;
+      patchJob(id, { progress, stage: stage ?? null, windowTiming: current.type === "inference" ? observeWindow(current.windowTiming, stage ?? null, performance.now()) : undefined });
     },
     log: (msg) => appendLog(id, msg),
   };
