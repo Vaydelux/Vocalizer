@@ -78,3 +78,5 @@ inference/worker/mdx-verified-metadata.json
 *.th
 
 /.venv-cuda/
+
+/.venv-directml/

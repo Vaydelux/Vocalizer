@@ -437,9 +437,12 @@ export function registerIpcHandlers(getMainWindow: () => BrowserWindow | null): 
           stems.every(stem => actual.has(stem)))) {
         throw studioError("ARCHITECTURE_UNSUPPORTED", "Select the two or four exact stems supported by this model.");
       }
-      if (req.device === "directml" || (req.device === "cuda" &&
-          (!(req.architecture === "bs-roformer" || req.architecture === "melband-roformer") || !(await detectedDevices()).includes("cuda")))) {
-        throw studioError("ARCHITECTURE_UNSUPPORTED", "CUDA requires the optional verified RoFormer runtime. MDX and HTDemucs remain CPU-only.");
+      if (req.device === "cuda" &&
+          (!(req.architecture === "bs-roformer" || req.architecture === "melband-roformer") || !(await detectedDevices()).includes("cuda"))) {
+        throw studioError("ARCHITECTURE_UNSUPPORTED", "CUDA requires the optional verified RoFormer runtime.");
+      }
+      if (req.device === "directml" && (req.architecture !== "mdx-net" || !(await detectedDevices()).includes("directml"))) {
+        throw studioError("ARCHITECTURE_UNSUPPORTED", "DirectML requires the optional verified MDX runtime.");
       }
       await verifyLocalModel(req.modelId, req.modelPath, req.architecture, req.configPath);
       const root = inferenceScratchBase(app.getPath("userData"));

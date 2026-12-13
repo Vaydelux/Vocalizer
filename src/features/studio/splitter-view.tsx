@@ -106,7 +106,7 @@ const MODEL_PRESETS: ModelPreset[] = [
     name: "MDX-Net HQ 5 (Vocal & Instrumental)",
     architecture: "mdx-net",
     defaultStems: ["Vocals", "Instrumental"],
-    description: "Checksum-verified two-stem CPU inference. Speed and quality depend on the local system.",
+    description: "Checksum-verified two-stem CPU or optional DirectML inference. Speed and quality depend on the local system.",
     defaultFile: "UVR-MDX-NET-Inst_HQ_5.onnx",
   },
 ];
@@ -133,13 +133,15 @@ export function SplitterView() {
   const [selectedStems, setSelectedStems] = useState<ModelStem[]>(selectedPreset.defaultStems);
   const [localModelPath, setLocalModelPath] = useState<string | null>(null);
   const [modelError, setModelError] = useState<string | null>(null);
-  const [device, setDevice] = useState<"auto" | "cpu" | "cuda" | "directml">("cpu");
+  const [device, setDevice] = useState<"auto" | "cpu" | "cuda" | "directml">("auto");
   const [profile, setProfile] = useState<"low-memory" | "balanced" | "thorough">("balanced");
   const [autoRouteToMixer, setAutoRouteToMixer] = useState(true);
   const [, refreshRouteStatus] = useState(0);
 
   const [workerDetected, setWorkerDetected] = useState(false);
   const [cudaDetected, setCudaDetected] = useState(false);
+  const [directmlDetected, setDirectmlDetected] = useState(false);
+  const directmlAllowed = directmlDetected && selectedPreset.architecture === "mdx-net";
   const cudaAllowed = cudaDetected && (selectedPreset.architecture === "bs-roformer" || selectedPreset.architecture === "melband-roformer");
   const [checkingRuntime, setCheckingRuntime] = useState(true);
   const [revealError, setRevealError] = useState<string | null>(null);
@@ -166,7 +168,7 @@ export function SplitterView() {
     const preset = MODEL_PRESETS.find((p) => p.id === presetId);
     if (preset) {
       setSelectedStems(preset.defaultStems);
-      if (preset.architecture !== "bs-roformer" && preset.architecture !== "melband-roformer") setDevice("cpu");
+      setDevice(previous => previous === "cuda" && preset.architecture !== "bs-roformer" && preset.architecture !== "melband-roformer" || previous === "directml" && preset.architecture !== "mdx-net" ? "auto" : previous);
       setLocalModelPath(null);
       setModelError(null);
     }
@@ -184,9 +186,11 @@ export function SplitterView() {
       const status = await api.inferenceStatus();
       setWorkerDetected(status.workerAvailable);
       setCudaDetected(status.devices.includes("cuda"));
+      setDirectmlDetected(status.devices.includes("directml"));
     } catch {
       setWorkerDetected(false);
       setCudaDetected(false);
+      setDirectmlDetected(false);
     } finally {
       setCheckingRuntime(false);
     }
@@ -220,7 +224,7 @@ export function SplitterView() {
   }
 
   function startSeparation() {
-    if (!track || !workerDetected || activeInference || (device === "cuda" && !cudaAllowed)) return;
+    if (!track || !workerDetected || activeInference || (device === "cuda" && !cudaAllowed) || (device === "directml" && !directmlAllowed)) return;
 
     if (!localModelPath) {
       setModelError("Select the approved local checkpoint. Models are never bundled or downloaded.");
@@ -355,10 +359,10 @@ export function SplitterView() {
           {checkingRuntime ? "Checking inference runtime…" : workerDetected ? "Python inference worker detected" : "Inference worker unavailable"}
         </span>
         <span className="rounded-full border border-border px-2.5 py-1 text-muted-foreground">
-          MDX / Demucs CPU · RoFormer CPU / optional CUDA
+          MDX CPU / DirectML · RoFormer CPU / CUDA · Demucs CPU
         </span>
         <span className="rounded-full border border-border px-2.5 py-1 text-muted-foreground">
-          Hardware: {cudaDetected ? "CPU + optional CUDA" : "CPU only"}
+          Hardware: CPU{cudaDetected ? " + CUDA" : ""}{directmlDetected ? " + DirectML" : ""}
         </span>
       </div>
 
@@ -530,10 +534,10 @@ export function SplitterView() {
                           <SelectValue />
                         </SelectTrigger>
                         <SelectContent>
-                          <SelectItem value="auto" className="text-xs">Auto (CUDA if available)</SelectItem>
+                          <SelectItem value="auto" className="text-xs">Auto (compatible GPU + CPU fallback)</SelectItem>
                           <SelectItem value="cpu" className="text-xs">CPU Only</SelectItem>
                           <SelectItem value="cuda" disabled={!cudaAllowed} className="text-xs">{cudaAllowed ? "CUDA GPU (experimental)" : "CUDA GPU (unavailable)"}</SelectItem>
-                          <SelectItem value="directml" disabled className="text-xs">DirectML (unavailable)</SelectItem>
+                          <SelectItem value="directml" disabled={!directmlAllowed} className="text-xs">{directmlAllowed ? "DirectML GPU + CPU (experimental)" : "DirectML (unavailable for this model)"}</SelectItem>
                         </SelectContent>
                       </Select>
                     </div>
@@ -643,7 +647,7 @@ export function SplitterView() {
                     type="button"
                     className="w-full h-10 gap-2 font-medium"
                     onClick={startSeparation}
-                    disabled={!workerDetected || (device === "cuda" && !cudaAllowed) || Boolean(activeInference) || checkingRuntime || selectedStems.length !== selectedPreset.defaultStems.length || !localModelPath}
+                    disabled={!workerDetected || (device === "cuda" && !cudaAllowed) || (device === "directml" && !directmlAllowed) || Boolean(activeInference) || checkingRuntime || selectedStems.length !== selectedPreset.defaultStems.length || !localModelPath}
                   >
                     {activeInference ? (
                       <>

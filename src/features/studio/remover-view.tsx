@@ -54,6 +54,8 @@ export function RemoverView() {
   const [inferenceProfile, setInferenceProfile] = useState<"low-memory" | "balanced" | "thorough">("balanced");
   const [localModelError, setLocalModelError] = useState<string | null>(null);
   const [workerDetected, setWorkerDetected] = useState(false);
+  const [directmlDetected, setDirectmlDetected] = useState(false);
+  const [device, setDevice] = useState<"auto" | "cpu" | "directml">("auto");
   const [checkingRuntime, setCheckingRuntime] = useState(true);
   const [revealError, setRevealError] = useState<string | null>(null);
 
@@ -72,8 +74,10 @@ export function RemoverView() {
     try {
       const status = await api.inferenceStatus();
       setWorkerDetected(status.workerAvailable);
+      setDirectmlDetected(status.devices.includes("directml"));
     } catch {
       setWorkerDetected(false);
+      setDirectmlDetected(false);
     } finally {
       setCheckingRuntime(false);
     }
@@ -112,7 +116,7 @@ export function RemoverView() {
   }
 
   function startSeparation() {
-    if (!track || !workerDetected || !localModelPath || activeInference) return;
+    if (!track || !workerDetected || !localModelPath || activeInference || (device === "directml" && !directmlDetected)) return;
     setRevealError(null);
     const id = enqueue(
       "inference",
@@ -121,7 +125,7 @@ export function RemoverView() {
         track,
         requestedStems: ["Vocals", "Instrumental"],
         preferredModelId: null,
-        device: "cpu",
+        device,
         outputFormat: exportFormat,
         mp3Bitrate,
         localModelPath,
@@ -135,7 +139,7 @@ export function RemoverView() {
     <div className="space-y-5">
       <PageHeader
         title="Vocal Remover"
-        description="Separate a local audio track into vocals and instrumental using the verified CPU inference path. No cloud uploads or simulated audio."
+        description="Separate a local audio track into vocals and instrumental using the verified CPU path or optional experimental DirectML GPU acceleration. No cloud uploads or simulated audio."
         actions={
           <Button
             type="button"
@@ -155,7 +159,7 @@ export function RemoverView() {
         <span className={`inline-flex items-center rounded-full border px-2.5 py-1 ${workerDetected ? "border-emerald-500/30 text-emerald-600 dark:text-emerald-400" : "border-border text-muted-foreground"}`}>
           {checkingRuntime ? "Checking inference files…" : workerDetected ? "CPU worker detected" : "CPU worker unavailable"}
         </span>
-        <span className="rounded-full border border-border px-2.5 py-1 text-muted-foreground">Two-stem · CPU-only</span>
+        <span className="rounded-full border border-border px-2.5 py-1 text-muted-foreground">Two-stem · {directmlDetected ? "CPU / DirectML" : "CPU"}</span>
         <span className="rounded-full border border-border px-2.5 py-1 text-muted-foreground">No default model bundled</span>
       </div>
 
@@ -216,6 +220,18 @@ export function RemoverView() {
                   </div>
                 ) : <p className="text-xs text-muted-foreground">No checkpoint selected.</p>}
                 {localModelError ? <p role="alert" className="text-xs text-destructive">{localModelError}</p> : null}
+                <div className="space-y-2">
+                  <Label htmlFor="ai-device">Inference device</Label>
+                  <Select value={device} onValueChange={(v) => setDevice(v as typeof device)} disabled={Boolean(activeInference)}>
+                    <SelectTrigger id="ai-device"><SelectValue /></SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="auto">Auto (GPU if supported)</SelectItem>
+                      <SelectItem value="cpu">CPU Only</SelectItem>
+                      <SelectItem value="directml" disabled={!directmlDetected}>{directmlDetected ? "DirectML GPU + CPU (experimental)" : "DirectML unavailable"}</SelectItem>
+                    </SelectContent>
+                  </Select>
+                  <p className="text-xs text-muted-foreground">Auto uses a probed compatible runtime, otherwise CPU. DirectML uses CPU audio preparation and GPU model operations.</p>
+                </div>
                 <div className="space-y-2">
                   <Label htmlFor="ai-processing-profile">Processing profile</Label>
                   <Select value={inferenceProfile} onValueChange={(v) => setInferenceProfile(v as typeof inferenceProfile)} disabled={Boolean(activeInference)}>
@@ -282,7 +298,7 @@ export function RemoverView() {
                 ) : null}
                 {revealError ? <p role="alert" className="text-xs text-destructive">{revealError}</p> : null}
                 <Button type="button" className="w-full" onClick={startSeparation}
-                  disabled={!workerDetected || !localModelPath || Boolean(activeInference) || checkingRuntime}>
+                  disabled={!workerDetected || !localModelPath || (device === "directml" && !directmlDetected) || Boolean(activeInference) || checkingRuntime}>
                   {activeInference ? <LoaderCircle className="h-4 w-4 animate-spin" aria-hidden /> : <FileAudio2 className="h-4 w-4" aria-hidden />}
                   {activeInference ? "An AI job is already processing" : "Start separation"}
                 </Button>

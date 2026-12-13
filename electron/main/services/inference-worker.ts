@@ -232,7 +232,7 @@ async function startWorker(): Promise<void> {
         if (startingProcess) terminateWorkerTree(startingProcess);
       }
       reject(studioError("RUNTIME_UNAVAILABLE", "Worker did not become ready in time."));
-    }, process.env.LAS_CUDA_PYTHON ? 90000 : 30000);
+    }, (process.env.LAS_CUDA_PYTHON || process.env.LAS_DML_PYTHON) ? 120000 : 30000);
     const poll = setInterval(() => {
       if (workerProc !== startingProcess) {
         clearTimeout(timeout);
@@ -397,7 +397,7 @@ export function detectedRuntimes(): string[] {
 
 /** Probe only when the trusted local launcher opted in. */
 export async function detectedDevices(): Promise<("cpu" | "cuda" | "directml")[]> {
-  if (!process.env.LAS_CUDA_PYTHON || !isWorkerAvailable()) return ["cpu"];
+  if ((!process.env.LAS_CUDA_PYTHON && !process.env.LAS_DML_PYTHON) || !isWorkerAvailable()) return ["cpu"];
   try { await ensureWorker(); return [...cachedDevices]; }
   catch { return ["cpu"]; }
 }
