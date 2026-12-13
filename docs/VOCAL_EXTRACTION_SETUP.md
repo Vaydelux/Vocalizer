@@ -68,7 +68,7 @@ Folder names indicate intended use, not a guarantee of compatibility. The actual
 6. Under **Separation Model**, choose **Mel-Band RoFormer — Local Vocals**.
 7. Keep both **Vocals** and **Instrumental** selected. The two-stem contract requires both, even if you only want the voice.
 8. Click **Browse** and select `C:\Models\roformer-models\mel_band_roformer\vocals_viperx\model.safetensors`. Vocalizer derives the sibling `config.yaml` automatically; no manual copy into AppData or Model Manager registration is needed.
-9. Select **CPU Only** and **Balanced (Recommended)**. RoFormer uses the YAML's actual chunk length and overlap; choosing Low Memory does not shrink its model parameters or override those settings.
+9. Select **Auto** (or **CPU Only** for the qualified baseline) and **Balanced (Recommended)**. RoFormer uses the YAML's actual chunk length and overlap; choosing Low Memory does not shrink its model parameters or override those settings.
 10. Click **Start Multi-Stem Separation (2 Stems)**. When the folder picker appears, choose a new writable directory, for example `C:\Audio\Vocalizer\Song-01\`.
 11. Watch **Processing Queue** for progress/errors. The app writes real audio files to the selected folder. With auto-route enabled, completed stems also open in the Multi-Track Mixer.
 12. Open the destination folder and play the Vocals WAV (the isolated voice) and Instrumental WAV separately. In Mixer, solo the Vocals lane if you want to hear only the voice. Keep the original recording intact. Queue's **Save stem manifest** saves JSON metadata, not the actual audio; the WAV files are already on disk.
@@ -77,14 +77,14 @@ If you try a different model on the same song, choose a new output folder rather
 
 ## 5. Older laptop / GeForce 940M: faster alternative
 
-Vocalizer's qualified runtime is CPU-only; CUDA and DirectML are disabled. Your GeForce 940M is not used for AI acceleration. Processing time depends mainly on CPU, RAM and model size. Keep one job, close memory-intensive apps, and start with a short clip. RoFormer and MDX currently accept up to 15 minutes and 256 MiB per input. These limits are caps, not a promise every machine can process a full-length file.
+Vocalizer's qualified bundled runtime is CPU-only. Optional experimental CUDA and DirectML paths require a separate trusted local runtime (see [adaptive acceleration](features/ADAPTIVE_ACCELERATION.md)); physical GPU acceptance is pending. The 940M is unsupported by the selected CUDA wheels, but DirectML compatibility is tested at runtime. Processing time depends mainly on CPU, RAM and model size. Keep one job, close memory-intensive apps, and start with a short clip. RoFormer and MDX currently accept up to 15 minutes and 256 MiB per input. These limits are caps, not a promise every machine can process a full-length file.
 
 For a lower-resource first trial, use the verified MDX-Net checkpoint:
 
 - [UVR-MDX-NET-Inst_HQ_5.onnx](https://github.com/TRvlvr/model_repo/releases/download/all_public_uvr_models/UVR-MDX-NET-Inst_HQ_5.onnx) (59,074,342 bytes).
 - Verify SHA256 in [the provenance record](../inference/models/PROVENANCE.md). Keep the exact original filename and store it outside the source repository.
 - Home → Import → **Vocal Remover / Remover** → choose track → **Choose local model file** → select the ONNX model → select profile → Start → choose output folder.
-- Both stems are generated on CPU. Listen to the Vocals file. Alternatively select **MDX-Net HQ 5 (Vocal & Instrumental)** in Splitter.
+- Both stems are generated on CPU by default with the standard launcher, or optional DirectML when explicitly provisioned and selected by Auto. Listen to the Vocals file. Alternatively select **MDX-Net HQ 5 (Vocal & Instrumental)** in Splitter.
 
 MDX uses fixed native ONNX dimensions; legacy profile labels referring to 128/256 segments do not describe the current fixed-size execution. Thorough increases overlap; a smaller neural network is a more meaningful memory-saving measure. The known MDX model, hash, packaged inference and Windows installer passed CI. Real song quality and hardware timing remain machine-dependent.
 

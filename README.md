@@ -28,3 +28,5 @@ Project recovery: [Version 2 project format and manual media relinking](docs/PRO
 Local safetensors checkpoints: [BS-RoFormer / Mel-Band RoFormer guide](docs/ROFORMER_LOCAL_MODELS.md).
 
 Optional experimental NVIDIA acceleration: [CUDA setup and qualification](docs/features/CUDA_ACCELERATION.md).
+
+Adaptive hardware mode (experimental optional GPU paths): [CPU, CUDA and DirectML setup](docs/features/ADAPTIVE_ACCELERATION.md). The normal installer retains the CPU worker.
