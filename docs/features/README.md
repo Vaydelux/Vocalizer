@@ -18,7 +18,8 @@
 | FFmpeg distribution | [FFmpeg distribution](../FFMPEG_DISTRIBUTION.md) | Corresponding-source clearance outstanding |
 | Performance and quality | [Quality benchmark](../QUALITY_BENCHMARK.md) | Use measured evidence only |
 | Optional NVIDIA CUDA | [CUDA acceleration](CUDA_ACCELERATION.md) | PR #47 merged after CPU qualification; strict frozen-parent GPU verifier added; real GPU acceptance pending |
-| Inference timing | [Inference timing](INFERENCE_TIMING.md) | Measured window ETA candidate; validation pending |
+| Adaptive CPU/GPU selection and MDX DirectML | [Adaptive acceleration](ADAPTIVE_ACCELERATION.md) | Candidate implemented; source/Windows regression and actual hardware acceptance pending |
+| Inference timing | [Inference timing](INFERENCE_TIMING.md) | Merged; main Windows CPU qualification passed |
 
 ## Reference template
 

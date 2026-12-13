@@ -78,9 +78,10 @@ def main() -> int:
     ap.add_argument("--model-path", required=True, help="Absolute path to existing compatible ONNX model, never downloaded")
     ap.add_argument("--worker-exe", help="Optional frozen Windows worker executable (otherwise use Python source worker)")
     ap.add_argument("--architecture", choices=["mdx-net", "bs-roformer", "melband-roformer"], default="mdx-net")
-    ap.add_argument("--device", choices=["cpu", "cuda"], default="cpu")
+    ap.add_argument("--device", choices=["cpu", "cuda", "directml"], default="cpu")
     ap.add_argument("--config-path", help="RoFormer sibling config.yaml")
     ap.add_argument("--cuda-python", help="Trusted optional CUDA venv interpreter; explicit local hardware qualification")
+    ap.add_argument("--directml-python", help="Trusted optional DirectML venv interpreter")
     ap.add_argument("--ffmpeg-path", default=os.environ.get("LAS_FFMPEG_PATH", "ffmpeg"))
     ap.add_argument("--ffprobe-path", default=os.environ.get("LAS_FFPROBE_PATH", "ffprobe"))
     ap.add_argument("--format", default="wav", choices=["wav", "wav24", "mp3", "flac"])
@@ -96,12 +97,14 @@ def main() -> int:
         return 2
     model_path = os.path.abspath(args.model_path)
     if args.architecture == "mdx-net":
-        if os.path.basename(model_path) != "UVR-MDX-NET-Inst_HQ_5.onnx" or args.device != "cpu" or args.config_path:
-            ap.error("MDX requires the approved HQ 5 checkpoint and CPU, without YAML.")
+        if os.path.basename(model_path) != "UVR-MDX-NET-Inst_HQ_5.onnx" or args.device not in ("cpu", "directml") or args.config_path:
+            ap.error("MDX requires the approved HQ 5 checkpoint and CPU or DirectML, without YAML.")
     else:
         config = os.path.abspath(args.config_path or os.path.join(os.path.dirname(model_path), "config.yaml"))
         if os.path.basename(model_path) != "model.safetensors" or not os.path.isfile(config) or os.path.basename(config) != "config.yaml" or os.path.dirname(config) != os.path.dirname(model_path):
             ap.error("RoFormer requires model.safetensors with sibling config.yaml.")
+    if args.device == "directml" and (args.architecture != "mdx-net" or not args.worker_exe or not args.directml_python or not os.path.isfile(args.directml_python)):
+        ap.error("DirectML qualification requires MDX, the frozen parent and trusted DirectML venv interpreter.")
     if args.device == "cuda" and (not args.worker_exe or not args.cuda_python or not os.path.isfile(args.cuda_python)):
         ap.error("CUDA qualification requires the actual frozen parent and trusted CUDA venv interpreter.")
     os.environ["LAS_FFPROBE_PATH"] = args.ffprobe_path
@@ -135,11 +138,14 @@ def main() -> int:
     else:
         separate_req["configPath"] = config
     env = os.environ.copy()
-    for key in ("LAS_CUDA_PYTHON", "LAS_CUDA_WORKER_SCRIPT"):
+    for key in ("LAS_CUDA_PYTHON", "LAS_CUDA_WORKER_SCRIPT", "LAS_DML_PYTHON", "LAS_DML_WORKER_SCRIPT"):
         env.pop(key, None)
     if args.device == "cuda":
         env["LAS_CUDA_PYTHON"] = os.path.abspath(args.cuda_python)
         env["LAS_CUDA_WORKER_SCRIPT"] = worker
+    elif args.device == "directml":
+        env["LAS_DML_PYTHON"] = os.path.abspath(args.directml_python)
+        env["LAS_DML_WORKER_SCRIPT"] = worker
 
     t0 = time.time()
     command = [os.path.abspath(args.worker_exe)] if args.worker_exe else [sys.executable, worker]
@@ -207,7 +213,7 @@ def main() -> int:
     try:
         print("Starting worker protocol handshake", flush=True)
         send({"type": "init", "protocolVersion": 1})
-        startup_deadline = min(deadline, time.monotonic() + (90 if args.device == "cuda" else 60))
+        startup_deadline = min(deadline, time.monotonic() + (120 if args.device != "cpu" else 60))
         while True:
             msg = receive(startup_deadline)
             if msg.get("type") == "ready":

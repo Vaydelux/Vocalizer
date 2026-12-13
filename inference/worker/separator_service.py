@@ -66,8 +66,8 @@ class SeparatorService:
             )
         if architecture != "mdx-net":
             raise WorkerError("architecture-unsupported", "This model architecture is not integrated.")
-        if device not in ("cpu", "auto"):
-            raise WorkerError("device-unsupported", "This inference worker is CPU-only.")
+        if device not in ("cpu", "auto", "directml"):
+            raise WorkerError("device-unsupported", "MDX supports CPU and optional DirectML.")
         from mdx_service import separate_mdx
         return separate_mdx(model_id, model_path, input_path, output_dir,
                             requested_stems, output_format, device, profile,

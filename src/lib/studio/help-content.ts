@@ -149,27 +149,27 @@ export const HELP_ENTRIES: HelpEntry[] = [
   },
   {
     id:"remover",title:"Vocal Remover",availability:"Requires a user-provided AI model",summary:"Two-stem offline MDX-Net separation into real vocals and instrumental files. No checkpoint is bundled.",
-    steps:["Import a short track in Home.","Download a lawfully obtained exact UVR-MDX-NET-Inst_HQ_5.onnx file and verify its hash.","Choose local model file in Remover.","Select Lower memory, Balanced or Thorough processing; start with Balanced.","Select a writable output directory; start separation.","Use Processing Queue to track, cancel or troubleshoot. Preview both stems and reveal them in Explorer."],
+    steps:["Import a short track in Home.","Download a lawfully obtained exact UVR-MDX-NET-Inst_HQ_5.onnx file and verify its hash.","Choose local model file in Remover.","Select Auto or CPU Only; optional DirectML is enabled after a compatible runtime probe. Start with Balanced.","Select a writable output directory; start separation.","Use Processing Queue to track, cancel or troubleshoot. Preview both stems and reveal them in Explorer."],
     controls:[
       {label:"Check runtime",description:"Detects the bundled Python worker. A detected worker does not prove a model is installed or will separate successfully."},
       {label:"Choose local model file",description:"Requires the exact checkpoint filename and SHA-256. Does not silently download weights or accept arbitrary unverified model files."},
-      {label:"Lower memory",description:"MDX segment size 128 with default overlap; intended for memory-constrained machines, not guaranteed faster."},
-      {label:"Balanced",description:"MDX segment size 256 with overlap 0.25; the baseline preset."},
-      {label:"Thorough",description:"MDX segment size 256 with overlap 0.50; may use more processing without guaranteeing cleaner stems."},
+      {label:"Lower memory",description:"Uses the fixed native ONNX window; does not resize the neural model or guarantee reduced RAM."},
+      {label:"Balanced",description:"Uses the fixed native ONNX window with twofold overlap; the baseline preset."},
+      {label:"Thorough",description:"Uses the fixed native ONNX window with fourfold overlap; more processing without guaranteed cleaner stems."},
       {label:"Start separation",description:"Runs genuine local inference when the worker and selected checksum-approved model are available."},
       {label:"Vocals / Instrumental preview",description:"Listen and seek each validated result. Some vocal bleed and artifacts are possible."},
       {label:"Show in folder",description:"Opens Explorer at the verified result. Retain the saved files: job history is not a project archive."},
-    ],caution:"MDX-Net two-stem, HTDemucs four-stem and compatible local RoFormer CPU models are available. GPU modes are not enabled. Real checkpoint compatibility and separation quality require listening and reference tests."
+    ],caution:"MDX-Net two-stem, HTDemucs four-stem and compatible local RoFormer CPU models are available. Optional experimental CUDA (RoFormer) and DirectML (MDX) require a separately installed compatible runtime. Auto prefers a compatible GPU with CPU fallback. Real checkpoint compatibility and separation quality require listening and reference tests."
   },
   {
-    id:"splitter",title:"Multi-stem Splitter",availability:"Requires a user-provided AI model",summary:"Run local MDX-Net, HTDemucs and RoFormer on CPU; optional experimental CUDA for RoFormer when probed.",
-    steps:["Import a short audio sample in Home and select it in Splitter.","Choose Mel-Band RoFormer — Local Vocals or the matching architecture and stem preset.","Browse for model.safetensors with its sibling config.yaml, or the exact supported ONNX/HTDemucs checkpoint.","Select CPU Only or detected optional CUDA for RoFormer, retain all required stems, and start into a new writable folder.","Watch Processing Queue for elapsed time and measured window estimates; listen to actual output files and optionally route stems into Mixer."],
+    id:"splitter",title:"Multi-stem Splitter",availability:"Requires a user-provided AI model",summary:"Run local MDX-Net, HTDemucs and RoFormer on CPU; optional experimental CUDA for RoFormer and DirectML for MDX when probed.",
+    steps:["Import a short audio sample in Home and select it in Splitter.","Choose Mel-Band RoFormer — Local Vocals or the matching architecture and stem preset.","Browse for model.safetensors with its sibling config.yaml, or the exact supported ONNX/HTDemucs checkpoint.","Select Auto, CPU Only or a detected compatible GPU backend, retain all required stems, and start into a new writable folder.","Watch Processing Queue for elapsed time and measured window estimates; listen to actual output files and optionally route stems into Mixer."],
     controls:[
       {label:"Check runtime",description:"Checks native worker availability, not individual checkpoint compatibility."},
       {label:"Browse",description:"Select a real local model file; no Model Manager registration is required."},
       {label:"Target stems",description:"Keep the full supported stem set; two-stem extraction creates vocals and instrumental."},
       {label:"Quality Profile",description:"RoFormer retains the YAML chunk size and overlap; profiles do not reduce its parameter memory."},
-    ],caution:"CPU is the default; optional CUDA requires the separate local runtime. Actual checkpoint compatibility is validated when inference starts. Test short clips before whole songs."
+    ],caution:"Auto is the default; optional GPU backends require separate local runtimes. CPU Only always remains available. Actual checkpoint compatibility is validated when inference starts. Test short clips before whole songs."
   },
   {
     id:"models",title:"Model Manager",availability:"Metadata only",summary:"Inspect and register manifests for future model integrations; registration does not enable inference.",

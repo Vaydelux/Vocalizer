@@ -1,6 +1,6 @@
 # Inference elapsed time and remaining-window estimate
 
-Status: implementation candidate; qualification pending.
+Status: merged and CPU-qualified in PR #48; main source 49052595172 and Windows 49052595209 passed. GPU timing remains unmeasured.
 
 ## Workflow and UI
 Import audio, select local model and start an inference job in Splitter or Remover. The inline job and Processing Queue show elapsed time while active, actual completed windows/total (RoFormer and MDX only), and an approximate remaining inference duration after two measured completion intervals (normally three windows). Final encoding/verification is excluded; no finish deadline is promised. Initialization, unknown stages and HTDemucs remain honest indeterminate or actual backend progress without guessed ETA. An unusually long gap hides the estimate and reports waiting for the next window, not a diagnosed hang.
