@@ -1,4 +1,4 @@
-"""Fixed-checkpoint MDX-Net CPU ONNX execution without catalog or separator imports."""
+"""Fixed-checkpoint MDX-Net CPU/optional DirectML ONNX execution without catalog or separator imports."""
 from __future__ import annotations
 import math
 import os
@@ -56,36 +56,26 @@ def separate_mdx(model_id, model_path, input_path, output_dir, requested_stems,
                  segment_size=None, mp3_bitrate=320):
     require_mp3_bitrate(mp3_bitrate)
     codec = stem_codec_args(output_format, mp3_bitrate)
-    if device not in ("cpu", "auto") or len(requested_stems) != 2 or set(requested_stems) != {"Vocals", "Instrumental"}:
-        raise WorkerError("architecture-unsupported", "MDX requires CPU and two distinct vocal/instrumental stems.")
+    if device not in ("cpu", "auto", "directml") or len(requested_stems) != 2 or set(requested_stems) != {"Vocals", "Instrumental"}:
+        raise WorkerError("architecture-unsupported", "MDX requires a supported device and two distinct vocal/instrumental stems.")
     on_progress(None, "Verifying MDX checkpoint")
     checkpoint = require_local_mdx_model(model_id, model_path)
-    metadata = load_offline_metadata(checkpoint)
+    metadata_path = os.environ.get("LAS_MDX_METADATA_PATH") if device != "cpu" and not getattr(__import__("sys"), "frozen", False) else None
+    metadata = load_offline_metadata(checkpoint, Path(metadata_path) if metadata_path else None)
     resolve_profile(profile_name, segment_size)
     source = Path(input_path)
     if not source.is_file() or source.stat().st_size > MAX_INPUT_BYTES:
         raise WorkerError("inference-failed", "Select accessible audio under 256 MiB.")
     duration = float(probe(input_path).get("format", {}).get("duration") or "0")
     if not math.isfinite(duration) or not 0 < duration <= MAX_INPUT_SECONDS:
-        raise WorkerError("inference-failed", "CPU MDX supports audio up to 15 minutes.")
-    on_progress(None, "Initializing MDX CPU runtime")
+        raise WorkerError("inference-failed", "MDX supports audio up to 15 minutes.")
+    on_progress(None, "Initializing MDX inference runtime")
     import onnxruntime as ort
     import torch
     import soundfile as sf
     threads = max(1, min(4, os.cpu_count() or 1))
     torch.set_num_threads(threads)
-    options = ort.SessionOptions()
-    options.intra_op_num_threads = threads
-    options.inter_op_num_threads = 1
-    options.execution_mode = ort.ExecutionMode.ORT_SEQUENTIAL
-    on_progress(None, "Loading verified ONNX model")
-    session = ort.InferenceSession(str(checkpoint), sess_options=options, providers=["CPUExecutionProvider"])
-    if session.get_providers() != ["CPUExecutionProvider"]:
-        raise WorkerError("device-unsupported", "MDX CPU provider not active.")
-    dims = session.get_inputs()[0].shape
     expected = [1, 4, metadata["mdx_dim_f_set"], 2 ** metadata["mdx_dim_t_set"]]
-    if len(dims) != 4 or any(isinstance(d, int) and d != e for d,e in zip(dims, expected)):
-        raise WorkerError("model-corrupted", "ONNX dimensions do not match verified parameters.")
     profile = SimpleNamespace(channels=2, sample_rate=44100,
         chunk_frames=1024 * (expected[3] - 1) - metadata["mdx_n_fft_scale_set"],
         overlap=4 if profile_name == "thorough" else 2,
@@ -101,6 +91,12 @@ def separate_mdx(model_id, model_path, input_path, output_dir, requested_stems,
         raise WorkerError("encoding-failed", "Insufficient MDX scratch disk space.")
     emitted = []
     with TemporaryDirectory(prefix="mdx-", dir=destination) as staging:
+        from directml_runtime import HybridMDX
+        on_progress(None, "Loading verified ONNX model")
+        session = HybridMDX(ort, checkpoint, threads, device, staging, on_progress)
+        dims = session.get_inputs()[0].shape
+        if len(dims) != 4 or any(isinstance(d, int) and d != e for d,e in zip(dims, expected)):
+            raise WorkerError("model-corrupted", "ONNX dimensions do not match verified parameters.")
         raw_path = Path(staging) / "input.f32"
         on_progress(None, "Decoding local audio")
         frames = _decode_source(input_path, profile, duration, raw_path)
@@ -111,6 +107,7 @@ def separate_mdx(model_id, model_path, input_path, output_dir, requested_stems,
                      channels=2, format="WAV", subtype="FLOAT")) for stem,file in intermediate.items()}
             peaks = _render_windows(session, raw, frames, profile, sinks, on_progress,
                                     predict=lambda mix: predict_window(session, metadata, mix), label="MDX")
+        actual_device, fallback = session.actual, session.fallback
         del session
         gain = shared_pcm_export_gain(peaks.values())
         created = []
@@ -132,4 +129,4 @@ def separate_mdx(model_id, model_path, input_path, output_dir, requested_stems,
                 file.unlink(missing_ok=True)
             raise
     on_progress(1.0, "MDX separation complete")
-    return emitted, model_id, "cpu", False
+    return emitted, model_id, actual_device, fallback

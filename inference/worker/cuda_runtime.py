@@ -25,8 +25,8 @@ def choose_device(request, available):
     if request == "cuda" and available: return "cuda", False
     raise WorkerError("device-unsupported", "CUDA unavailable; choose CPU or install the optional supported runtime.")
 
-def optional_command():
-    python, script = os.environ.get("LAS_CUDA_PYTHON", ""), os.environ.get("LAS_CUDA_WORKER_SCRIPT", "")
+def optional_command(python_key="LAS_CUDA_PYTHON", script_key="LAS_CUDA_WORKER_SCRIPT"):
+    python, script = os.environ.get(python_key, ""), os.environ.get(script_key, "")
     if not python or not script: return None
     exe, entry = Path(python), Path(script)
     if not exe.is_absolute() or not entry.is_absolute() or not exe.is_file() or not entry.is_file() or entry.name != "main.py":
@@ -53,16 +53,18 @@ def external_launch():
     else:
         yield env
 
-def probe_optional():
-    command = optional_command()
+def probe_command(command, flag, key):
     if not command: return False
     try:
         with external_launch() as env:
-            result = subprocess.run(command + ["--probe-cuda"], stdin=subprocess.DEVNULL,
+            result = subprocess.run(command + [flag], stdin=subprocess.DEVNULL,
                 capture_output=True, text=True, timeout=35, env=env, shell=False)
-        return result.returncode == 0 and json.loads(result.stdout).get("cuda") is True
+        return result.returncode == 0 and json.loads(result.stdout).get(key) is True
     except (OSError, ValueError, AttributeError, subprocess.TimeoutExpired):
         return False
+
+def probe_optional():
+    return probe_command(optional_command(), "--probe-cuda", "cuda")
 
 def job_command(request, ready):
     if request.get("architecture") not in ("bs-roformer", "melband-roformer"): return None

@@ -33,11 +33,13 @@ import threading
 import time
 import traceback
 from typing import Any
+from pathlib import Path
 
 if not getattr(sys, "frozen", False):
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from protocol import parse_request, serialize_response, ERROR as ERROR_MSG
 from cuda_runtime import probe_optional, job_command, external_launch
+from directml_runtime import probe_optional_directml, directml_job_command
 
 # ---------------------------------------------------------------------------
 # Child mode: run exactly one separation job, emit protocol messages, exit.
@@ -138,6 +140,7 @@ class JobRunner:
         self.result_paths: set[str] = set()
         self._job_file: str | None = None
         self.cuda_ready = False
+        self.directml_ready = False
 
     @property
     def active(self) -> bool:
@@ -147,9 +150,9 @@ class JobRunner:
         """Write the job file and spawn the child. Returns an error message or None."""
         if self.active:
             return "A separation job is already running."
-        external = job_command(req, self.cuda_ready)
-        if req.get("device") == "cuda" and not external:
-            return "Optional CUDA runtime unavailable for this model. Select CPU or install the CUDA runtime."
+        external = job_command(req, self.cuda_ready) or directml_job_command(req, self.directml_ready)
+        if req.get("device") in ("cuda", "directml") and not external:
+            return "Optional GPU runtime unavailable for this model. Select Auto or CPU."
         job = {
             "requestId": req["requestId"],
             "modelId": req["modelId"],
@@ -200,6 +203,10 @@ class JobRunner:
         try:
             if external:
                 with external_launch() as env:
+                    if req.get("architecture") == "mdx-net":
+                        # The verified metadata comes from the installed parent, never the model folder.
+                        from mdx_offline import METADATA_NAME
+                        env["LAS_MDX_METADATA_PATH"] = str(Path(__file__).resolve().with_name(METADATA_NAME))
                     self.proc = subprocess.Popen(external + ["--job", job_file], env=env, **kwargs)
             else:
                 self.proc = subprocess.Popen(command, **kwargs)
@@ -346,6 +353,10 @@ def handle_init(_req: dict[str, Any]) -> None:
     if runner.cuda_ready:
         devices.append("cuda")
         runtimes.append("optional-roformer-cuda")
+    runner.directml_ready = probe_optional_directml()
+    if runner.directml_ready:
+        devices.append("directml")
+        runtimes.append("optional-mdx-directml")
     emit({"type": "ready", "protocolVersion": 1, "devices": devices, "runtimes": {r: r for r in runtimes}})
 
 
@@ -426,6 +437,11 @@ def parent_main() -> None:
 
 
 def main() -> None:
+    if sys.argv[1:] == ["--probe-directml"]:
+        from directml_runtime import directml_available
+        ok = directml_available()
+        print(json.dumps({"directml": ok}), flush=True)
+        sys.exit(0 if ok else 1)
     if sys.argv[1:] == ["--probe-cuda"]:
         from cuda_runtime import cuda_available
         try:

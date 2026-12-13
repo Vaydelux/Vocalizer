@@ -300,10 +300,13 @@ def separate_roformer(
         on_progress(None, "Moving verified RoFormer model to CUDA (FP32)")
         try:
             model.to("cuda")
-        except torch.cuda.OutOfMemoryError as exc:
-            raise WorkerError("out-of-memory", "Model exceeds available GPU memory. Try a smaller checkpoint or CPU.") from exc
         except RuntimeError as exc:
-            raise WorkerError("device-unsupported", f"CUDA model transfer failed: {str(exc)[:250]}") from exc
+            if device != "auto":
+                code = "out-of-memory" if isinstance(exc, torch.cuda.OutOfMemoryError) else "device-unsupported"
+                raise WorkerError(code, f"CUDA model transfer failed: {str(exc)[:220]}") from exc
+            model.cpu()
+            actual_device, fallback = "cpu", True
+            on_progress(None, "CUDA model transfer failed; using CPU")
     destination = Path(output_dir)
     destination.mkdir(parents=True, exist_ok=True)
     suffix = "wav" if output_format in ("wav", "wav24") else output_format
